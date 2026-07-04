@@ -208,8 +208,25 @@ else
   PI_HOST="${PI_HOST:-pi@hydra.local}"
   PI_DIR="${PI_DIR:-/home/pi/hydra}"
 
+  # ── --deps: build Linux ARM64 node_modules in Docker, rsync to Pi ──
+  if [ "${1:-}" = "--deps" ]; then
+    step_start "Building Linux ARM64 node_modules via Docker"
+    DEPS_DIR=$(mktemp -d)
+    docker run --rm --platform linux/arm64 \
+      -v "$HYDRA_DIR:/src:ro" \
+      -v "$DEPS_DIR:/deps" \
+      node:24-slim \
+      bash -c "cp -r /src /build && cd /build && corepack enable && yarn workspaces focus --production @hydra/server @hydra/web && cp -r node_modules/. /deps/"
+    step_done
+
+    step_start "Syncing node_modules to Pi ($PI_HOST)"
+    rsync -av --delete --exclude='*.node' "$DEPS_DIR/" "$PI_HOST:$PI_DIR/node_modules/"
+    rm -rf "$DEPS_DIR"
+    step_done
+  fi
+
   step_start "Deploying on Pi ($PI_HOST)"
-  ssh -o ConnectTimeout=10 "$PI_HOST" "cd $PI_DIR && git pull --ff-only && ./scripts/deploy.sh"
+  ssh -o ConnectTimeout=10 "$PI_HOST" "cd $PI_DIR && git pull --ff-only && bash ./scripts/deploy.sh"
   step_done
 fi
 
