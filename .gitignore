@@ -5,8 +5,9 @@ node_modules/
 .claude/
 .yarn/
 .pnp.*
-dist/
 build/
+# dist committed for Pi deploy (apps/server/dist, apps/web/dist)
+apps/mobile/dist/
 coverage/
 logs/
 *.log

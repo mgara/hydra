@@ -32,21 +32,13 @@ if [ "$ON_PI" = true ]; then
   git pull --ff-only
   step_done
 
-  # ── Install deps if changed ───────────────────────
-  DEPS_HASH_FILE="/tmp/hydra-deps-hash"
-  ROOT_HASH=$(md5sum package.json yarn.lock 2>/dev/null | md5sum | cut -d' ' -f1)
-  SERVER_HASH=$(md5sum apps/server/package.json 2>/dev/null | cut -d' ' -f1)
-  WEB_HASH=$(md5sum apps/web/package.json 2>/dev/null | cut -d' ' -f1)
-  COMBINED_HASH="${ROOT_HASH}-${SERVER_HASH}-${WEB_HASH}"
-  PREV_HASH=$(cat "$DEPS_HASH_FILE" 2>/dev/null || echo "")
-
-  if [ "$COMBINED_HASH" != "$PREV_HASH" ] || [ "${1:-}" = "--deps" ]; then
-    step_start "Installing dependencies (changed)"
+  # ── Install deps (only on first run or when --deps is passed) ────────
+  if [ ! -d node_modules ] || [ "${1:-}" = "--deps" ]; then
+    step_start "Installing dependencies"
     npm ci
     step_done
-    echo "$COMBINED_HASH" > "$DEPS_HASH_FILE"
   else
-    echo -e "\n${DIM}    deps unchanged, skipping install${NC}"
+    echo -e "\n${DIM}    node_modules present, skipping install (run with --deps to force)${NC}"
   fi
 
   # ── Native modules (pigpio + i2c-bus) ───────────────
