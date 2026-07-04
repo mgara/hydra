@@ -35,7 +35,7 @@ if [ "$ON_PI" = true ]; then
   # ── Install deps (only on first run or when --deps is passed) ────────
   if [ ! -d node_modules ] || [ "${1:-}" = "--deps" ]; then
     step_start "Installing dependencies"
-    npm ci
+    yarn workspaces focus @hydra/server @hydra/web
     step_done
   else
     echo -e "\n${DIM}    node_modules present, skipping install (run with --deps to force)${NC}"
