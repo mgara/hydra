@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/usr/bin/env bash -x
 set -euo pipefail
 
 HYDRA_DIR="$(cd "$(dirname "$0")/.." && pwd)"
