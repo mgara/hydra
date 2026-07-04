@@ -42,7 +42,7 @@ if [ "$ON_PI" = true ]; then
 
   if [ "$COMBINED_HASH" != "$PREV_HASH" ] || [ "${1:-}" = "--deps" ]; then
     step_start "Installing dependencies (changed)"
-    yarn install --immutable
+    npm ci
     step_done
     echo "$COMBINED_HASH" > "$DEPS_HASH_FILE"
   else
