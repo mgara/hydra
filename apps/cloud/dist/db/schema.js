@@ -1,17 +1,20 @@
-export async function initSchema(db) {
-    await db.executeMultiple(`
+export async function initSchema(sql) {
+    await sql `
     CREATE TABLE IF NOT EXISTS users (
-      id           INTEGER PRIMARY KEY AUTOINCREMENT,
-      username     TEXT    NOT NULL UNIQUE,
-      password_hash TEXT   NOT NULL,
-      created_at   TEXT    NOT NULL DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS settings (
-      user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      data       TEXT    NOT NULL DEFAULT '{}',
-      updated_at TEXT    NOT NULL DEFAULT (datetime('now'))
-    );
-  `);
+      id            SERIAL PRIMARY KEY,
+      username      TEXT        NOT NULL UNIQUE,
+      password_hash TEXT        NOT NULL,
+      created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+    await sql `
+    CREATE TABLE IF NOT EXISTS data (
+      user_id    INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      key        TEXT        NOT NULL,
+      value      JSONB       NOT NULL DEFAULT '{}',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (user_id, key)
+    )
+  `;
 }
 //# sourceMappingURL=schema.js.map

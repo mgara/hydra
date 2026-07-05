@@ -1,0 +1,27 @@
+# HYDRA cloud — Portainer stack
+#
+# Deploy in Portainer: Stacks → Add stack → Web editor, paste this file, then
+# set the environment variables below in the "Environment variables" section.
+#
+# DB points at Supabase Postgres (SSL required). Use your project's connection
+# string from: Supabase Dashboard → Project Settings → Database → Connection string.
+#   • Direct connection (port 5432): full Postgres, prepared statements OK.
+#   • Transaction pooler (port 6543): set DB_URL to the pooler host — but pgbouncer
+#     in transaction mode needs prepared statements OFF (see note in README).
+services:
+  hydra-cloud:
+    image: registry.local.home/hydra-cloud:latest
+    container_name: hydra-cloud
+    restart: unless-stopped
+    ports:
+      - "${CLOUD_PORT:-4000}:4000"
+    environment:
+      NODE_ENV: production
+      CLOUD_PORT: 4000
+      # e.g. postgres://postgres:YOUR-PASSWORD@db.abcdefgh.supabase.co:5432/postgres
+      DB_URL: ${DB_URL}
+      # Supabase requires SSL
+      DB_SSL: require
+      # Uncomment ONLY if using the transaction pooler (port 6543):
+      # DB_PREPARE: "false"
+      JWT_SECRET: ${JWT_SECRET}
