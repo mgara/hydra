@@ -13,8 +13,10 @@ services:
     image: registry.local.home/hydra-cloud:latest
     container_name: hydra-cloud
     restart: unless-stopped
-    ports:
-      - "${CLOUD_PORT:-4000}:4000"
+    # No host port publish needed — the reverse proxy reaches it on the proxy
+    # network at hydra-cloud:4000. Uncomment to also expose it directly on the host.
+    # ports:
+    #   - "${CLOUD_PORT:-4000}:4000"
     environment:
       NODE_ENV: production
       CLOUD_PORT: 4000
@@ -25,3 +27,9 @@ services:
       # Uncomment ONLY if using the transaction pooler (port 6543):
       # DB_PREPARE: "false"
       JWT_SECRET: ${JWT_SECRET}
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true
