@@ -194,7 +194,7 @@ else
   step_start "Committing build artifacts"
   git add -A apps/server/dist apps/web/dist
   if git diff --cached --quiet; then
-    echo -e "${DIM}    no build changes${NC}"
+    echo -e "${DIM} no build changes${NC}"
   else
     git commit -m "build: deploy $(date +%Y-%m-%d-%H%M)"
   fi
@@ -216,7 +216,7 @@ else
       -v "$HYDRA_DIR:/src:ro" \
       -v "$DEPS_DIR:/deps" \
       node:24-slim \
-      bash -c "cp -r /src /build && cd /build && corepack enable && yarn workspaces focus --production @hydra/server @hydra/web && cp -r node_modules/. /deps/"
+      bash -c "cp -r /src /build && cd /build && corepack enable && yarn install && cp -r node_modules/. /deps/"
     step_done
 
     step_start "Syncing node_modules to Pi ($PI_HOST)"
