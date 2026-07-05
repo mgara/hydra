@@ -220,7 +220,7 @@ else
     step_done
 
     step_start "Syncing node_modules to Pi ($PI_HOST)"
-    rsync -av --delete --exclude='*.node' "$DEPS_DIR/" "$PI_HOST:$PI_DIR/node_modules/"
+    rsync -av --delete "$DEPS_DIR/" "$PI_HOST:$PI_DIR/node_modules/"
     rm -rf "$DEPS_DIR"
     step_done
   fi
