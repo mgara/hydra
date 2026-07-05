@@ -11,7 +11,7 @@ They're decoupled — updating one never requires touching the other.
 
 ---
 
-## 1. Device server (Raspberry Pi)
+## 1. Device server (Raspberry Pi) 
 
 From your Mac:
 
