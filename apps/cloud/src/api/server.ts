@@ -3,6 +3,7 @@ import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerSettingsRoutes } from './routes/settings.js';
+import { registerStatusRoutes } from './routes/status.js';
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
@@ -38,6 +39,7 @@ export async function createServer(): Promise<ReturnType<typeof Fastify>> {
     }
   });
 
+  await registerStatusRoutes(app);
   await registerAuthRoutes(app);
   await registerSettingsRoutes(app);
 
