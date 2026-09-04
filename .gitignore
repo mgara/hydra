@@ -3,7 +3,13 @@ node_modules/
 .vite/
 .expo/
 .claude/
-.yarn/
+# Yarn Berry: ignore caches/state, but commit releases/patches/plugins/sdks
+.yarn/*
+!.yarn/releases
+!.yarn/patches
+!.yarn/plugins
+!.yarn/sdks
+!.yarn/versions
 .pnp.*
 build/
 # dist committed for Pi deploy (apps/server/dist, apps/web/dist)
@@ -39,3 +45,5 @@ apps/server/data/matter/*
 # Build cache
 *.tsbuildinfo
 .env.*
+# Yarn-only workspace — no npm lockfiles
+package-lock.json

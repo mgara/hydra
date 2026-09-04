@@ -1,0 +1,186 @@
+diff --git a/node_modules/react-native-zeroconf/dist/index.js b/node_modules/react-native-zeroconf/dist/index.js
+index 32c53ff..12f3ef6 100644
+--- a/node_modules/react-native-zeroconf/dist/index.js
++++ b/node_modules/react-native-zeroconf/dist/index.js
+@@ -7,6 +7,10 @@ exports.default = exports.ImplType = void 0;
+ var _reactNative = require("react-native");
+ var _events = require("events");
+ const RNZeroconf = _reactNative.NativeModules.RNZeroconf;
++// Use NativeEventEmitter (not DeviceEventEmitter) so the native module's
++// listener count registers — required for RCTEventEmitter to deliver events
++// under the New Architecture (bridgeless) mode.
++const RNZeroconfEmitter = new _reactNative.NativeEventEmitter(RNZeroconf);
+ const ImplType = exports.ImplType = {
+   NSD: 'NSD',
+   DNSSD: 'DNSSD'
+@@ -27,14 +31,14 @@ class Zeroconf extends _events.EventEmitter {
+     if (Object.keys(this._dListeners).length) {
+       return this.emit('error', new Error('RNZeroconf listeners already in place.'));
+     }
+-    this._dListeners.start = _reactNative.DeviceEventEmitter.addListener('RNZeroconfStart', () => this.emit('start'));
+-    this._dListeners.stop = _reactNative.DeviceEventEmitter.addListener('RNZeroconfStop', () => this.emit('stop'));
+-    this._dListeners.error = _reactNative.DeviceEventEmitter.addListener('RNZeroconfError', err => {
++    this._dListeners.start = RNZeroconfEmitter.addListener('RNZeroconfStart', () => this.emit('start'));
++    this._dListeners.stop = RNZeroconfEmitter.addListener('RNZeroconfStop', () => this.emit('stop'));
++    this._dListeners.error = RNZeroconfEmitter.addListener('RNZeroconfError', err => {
+       if (this.listenerCount('error') > 0) {
+         this.emit('error', new Error(err));
+       }
+     });
+-    this._dListeners.found = _reactNative.DeviceEventEmitter.addListener('RNZeroconfFound', service => {
++    this._dListeners.found = RNZeroconfEmitter.addListener('RNZeroconfFound', service => {
+       if (!service || !service.name) {
+         return;
+       }
+@@ -45,7 +49,7 @@ class Zeroconf extends _events.EventEmitter {
+       this.emit('found', name);
+       this.emit('update');
+     });
+-    this._dListeners.remove = _reactNative.DeviceEventEmitter.addListener('RNZeroconfRemove', service => {
++    this._dListeners.remove = RNZeroconfEmitter.addListener('RNZeroconfRemove', service => {
+       if (!service || !service.name) {
+         return;
+       }
+@@ -56,7 +60,7 @@ class Zeroconf extends _events.EventEmitter {
+       this.emit('remove', name);
+       this.emit('update');
+     });
+-    this._dListeners.resolved = _reactNative.DeviceEventEmitter.addListener('RNZeroconfResolved', service => {
++    this._dListeners.resolved = RNZeroconfEmitter.addListener('RNZeroconfResolved', service => {
+       if (!service || !service.name) {
+         return;
+       }
+@@ -64,14 +68,14 @@ class Zeroconf extends _events.EventEmitter {
+       this.emit('resolved', service);
+       this.emit('update');
+     });
+-    this._dListeners.published = _reactNative.DeviceEventEmitter.addListener('RNZeroconfServiceRegistered', service => {
++    this._dListeners.published = RNZeroconfEmitter.addListener('RNZeroconfServiceRegistered', service => {
+       if (!service || !service.name) {
+         return;
+       }
+       this._publishedServices[service.name] = service;
+       this.emit('published', service);
+     });
+-    this._dListeners.unpublished = _reactNative.DeviceEventEmitter.addListener('RNZeroconfServiceUnregistered', service => {
++    this._dListeners.unpublished = RNZeroconfEmitter.addListener('RNZeroconfServiceUnregistered', service => {
+       if (!service || !service.name) {
+         return;
+       }
+diff --git a/node_modules/react-native-zeroconf/ios/RNZeroconf/RNZeroconf.h b/node_modules/react-native-zeroconf/ios/RNZeroconf/RNZeroconf.h
+index 21ec4df..6f092e0 100644
+--- a/node_modules/react-native-zeroconf/ios/RNZeroconf/RNZeroconf.h
++++ b/node_modules/react-native-zeroconf/ios/RNZeroconf/RNZeroconf.h
+@@ -10,8 +10,9 @@
+ #import <React/RCTBridge.h>
+ #import <React/RCTBridgeModule.h>
+ #import <React/RCTEventDispatcher.h>
++#import <React/RCTEventEmitter.h>
+ 
+-@interface RNZeroconf : NSObject <RCTBridgeModule, NSNetServiceBrowserDelegate, NSNetServiceDelegate>
++@interface RNZeroconf : RCTEventEmitter <RCTBridgeModule, NSNetServiceBrowserDelegate, NSNetServiceDelegate>
+ 
+ @property (nonatomic, strong) NSNetServiceBrowser *browser;
+ 
+diff --git a/node_modules/react-native-zeroconf/ios/RNZeroconf/RNZeroconf.m b/node_modules/react-native-zeroconf/ios/RNZeroconf/RNZeroconf.m
+index 1ff5371..6d4fb64 100644
+--- a/node_modules/react-native-zeroconf/ios/RNZeroconf/RNZeroconf.m
++++ b/node_modules/react-native-zeroconf/ios/RNZeroconf/RNZeroconf.m
+@@ -18,10 +18,25 @@ @interface RNZeroconf ()
+ 
+ @implementation RNZeroconf
+ 
+-@synthesize bridge = _bridge;
+-
+ RCT_EXPORT_MODULE()
+ 
++// Required by RCTEventEmitter — declares the events JS can subscribe to.
++// Emitting via RCTEventEmitter is bridgeless-safe (New Architecture), unlike
++// the old `self.bridge.eventDispatcher` which is nil under bridgeless mode.
++- (NSArray<NSString *> *)supportedEvents
++{
++    return @[
++        @"RNZeroconfStart",
++        @"RNZeroconfStop",
++        @"RNZeroconfError",
++        @"RNZeroconfFound",
++        @"RNZeroconfRemove",
++        @"RNZeroconfResolved",
++        @"RNZeroconfServiceRegistered",
++        @"RNZeroconfServiceUnregistered",
++    ];
++}
++
+ RCT_EXPORT_METHOD(scan:(NSString *)type protocol:(NSString *)protocol domain:(NSString *)domain)
+ {
+     [self stop];
+@@ -86,7 +101,7 @@ - (void) netServiceBrowser:(NSNetServiceBrowser *)browser
+     }
+ 
+     NSDictionary *serviceInfo = [RNNetServiceSerializer serializeServiceToDictionary:service resolved:NO];
+-    [self.bridge.eventDispatcher sendDeviceEventWithName:@"RNZeroconfFound" body:serviceInfo];
++    [self sendEventWithName:@"RNZeroconfFound" body:serviceInfo];
+ 
+     // resolving services must be strongly referenced or they will be garbage collected
+     // and will never resolve or timeout.
+@@ -107,7 +122,7 @@ - (void) netServiceBrowser:(NSNetServiceBrowser*)netServiceBrowser
+     }
+ 
+     NSDictionary *serviceInfo = [RNNetServiceSerializer serializeServiceToDictionary:service resolved:NO];
+-    [self.bridge.eventDispatcher sendDeviceEventWithName:@"RNZeroconfRemove" body:serviceInfo];
++    [self sendEventWithName:@"RNZeroconfRemove" body:serviceInfo];
+ }
+ 
+ // When the search fails.
+@@ -120,13 +135,13 @@ - (void) netServiceBrowser:(NSNetServiceBrowser *)browser
+ // When the search stops.
+ - (void) netServiceBrowserDidStopSearch:(NSNetServiceBrowser *)browser
+ {
+-    [self.bridge.eventDispatcher sendDeviceEventWithName:@"RNZeroconfStop" body:nil];
++    [self sendEventWithName:@"RNZeroconfStop" body:nil];
+ }
+ 
+ // When the search starts.
+ - (void) netServiceBrowserWillSearch:(NSNetServiceBrowser *)browser
+ {
+-    [self.bridge.eventDispatcher sendDeviceEventWithName:@"RNZeroconfStart" body:nil];
++    [self sendEventWithName:@"RNZeroconfStart" body:nil];
+ }
+ 
+ #pragma mark - NSNetServiceDelegate
+@@ -135,7 +150,7 @@ - (void) netServiceBrowserWillSearch:(NSNetServiceBrowser *)browser
+ - (void) netServiceDidResolveAddress:(NSNetService *)sender
+ {
+     NSDictionary *serviceInfo = [RNNetServiceSerializer serializeServiceToDictionary:sender resolved:YES];
+-    [self.bridge.eventDispatcher sendDeviceEventWithName:@"RNZeroconfResolved" body:serviceInfo];
++    [self sendEventWithName:@"RNZeroconfResolved" body:serviceInfo];
+ 
+     sender.delegate = nil;
+     [self.resolvingServices removeObjectForKey:sender.name];
+@@ -161,7 +176,7 @@ - (void)netServiceDidPublish:(NSNetService *)sender
+ {
+     NSLog(@"zeroconf netServiceDidPublish");
+     NSDictionary *serviceInfo = [RNNetServiceSerializer serializeServiceToDictionary:sender resolved:YES];
+-    [self.bridge.eventDispatcher sendDeviceEventWithName:@"RNZeroconfServiceRegistered" body:serviceInfo];
++    [self sendEventWithName:@"RNZeroconfServiceRegistered" body:serviceInfo];
+ 
+     self.publishedServices[sender.name] = sender;
+ 
+@@ -185,7 +200,7 @@ - (void)netServiceDidStop:(NSNetService *)sender
+     [self.publishedServices removeObjectForKey:sender.name];
+ 
+     NSDictionary *serviceInfo = [RNNetServiceSerializer serializeServiceToDictionary:sender resolved:YES];
+-    [self.bridge.eventDispatcher sendDeviceEventWithName:@"RNZeroconfServiceUnregistered" body:serviceInfo];
++    [self sendEventWithName:@"RNZeroconfServiceUnregistered" body:serviceInfo];
+ 
+ }
+ 
+@@ -207,7 +222,7 @@ - (instancetype) init
+ 
+ - (void) reportError:(NSDictionary *)errorDict
+ {
+-    [self.bridge.eventDispatcher sendDeviceEventWithName:@"RNZeroconfError" body:[NSString stringWithFormat:@"%@",errorDict]];
++    [self sendEventWithName:@"RNZeroconfError" body:[NSString stringWithFormat:@"%@",errorDict]];
+ }
+ 
+ @end

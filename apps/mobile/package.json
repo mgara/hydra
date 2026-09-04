@@ -8,6 +8,7 @@
     "dev:ios": "expo run:ios",
     "dev:android": "expo run:android",
     "build": "expo export",
+    "prod": "eas build --profile production",
     "lint": "eslint src/",
     "android": "expo run:android",
     "ios": "expo run:ios"
@@ -16,6 +17,7 @@
     "@expo/vector-icons": "^15.0.3",
     "expo": "~54.0.0",
     "expo-constants": "~18.0.13",
+    "expo-dev-client": "~6.0.21",
     "expo-linking": "~8.0.11",
     "expo-router": "~6.0.23",
     "expo-splash-screen": "~31.0.13",

@@ -21,6 +21,13 @@ export function discoverHydra(timeoutMs = 5000): Promise<HydraService> {
       reject(new Error('No Hydra server found'));
     }, timeoutMs);
 
+    // --- diagnostic logging: shows exactly where discovery stalls ---
+    zeroconf.on('start', () => console.log('[ZC] scan started'));
+    zeroconf.on('found', (name: any) => console.log('[ZC] found:', name));
+    zeroconf.on('update', () => console.log('[ZC] update'));
+    zeroconf.on('resolved', (s: any) => console.log('[ZC] resolved:', JSON.stringify(s)));
+    zeroconf.on('error', (e: any) => console.log('[ZC] error:', e));
+
     zeroconf.on('resolved', (service: any) => {
       clearTimeout(timer);
       zeroconf.stop();
