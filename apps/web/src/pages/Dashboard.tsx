@@ -1,4 +1,5 @@
 import { useCallback, useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import * as api from '@/lib/api';
 import { usePolling, useApi } from '@/hooks/useApi';
 import { ZoneCard } from '@/components/ZoneCard';
@@ -8,9 +9,11 @@ import { AlertBanner } from '@/components/AlertBanner';
 import { Card } from '@/components/Card';
 import { Icon } from '@/components/Icon';
 import { ActionNotice, Notice } from '@/components/Notice';
+import { useStatus } from '@/hooks/useStatus';
+import type { LiveEvent } from '@/lib/live';
 import { useAction } from '@/hooks/useAction';
 import { useConnection } from '@/lib/connection';
-import type { IconName } from '@/lib/icons';
+import { getNextRun } from '@/lib/next-run';
 import { WeatherWidget } from '@/components/WeatherWidget';
 import { formatDateTime } from '@/lib/locale';
 import { ActivityFeed } from '@/components/ActivityFeed';
@@ -27,19 +30,33 @@ async function stopZone(zone: number): Promise<void> {
   }
 }
 
+function applyZones(zones: api.ZoneState[], { type, data }: LiveEvent): api.ZoneState[] | undefined {
+  if (type === 'zone:update') return data as api.ZoneState[];
+  // Sent once on connecting with the zones, later with only the master valve.
+  if (type === 'system:status') return (data as { zones?: api.ZoneState[] }).zones ?? zones;
+  const changed = data as api.ZoneState;
+  return zones.map(z => z.zone === changed.zone ? changed : z);
+}
+
 export function Dashboard() {
-  const { data: zones, error: zonesError, refetch: refetchZones } = usePolling(() => api.getZones(), 2000);
-  const { data: status, refetch: refetchStatus } = usePolling(() => api.getSystemStatus(), 3000);
-  const { data: alerts, refetch: refetchAlerts } = usePolling(() => api.getAlerts(), 10000);
+  const { data: zones, error: zonesError, refetch: refetchZones } = usePolling(() => api.getZones(), 2000, {
+    liveMs: 30_000, events: ['zone:update', 'zone:start', 'zone:stop', 'system:status'], apply: applyZones,
+  });
+  const { status, refetchStatus } = useStatus();
+  const { data: alerts, refetch: refetchAlerts } = usePolling(() => api.getAlerts(), 10000, { liveMs: 60_000, events: ['alert:new'] });
   const { data: weather } = usePolling(() => api.getWeather().catch(() => null), 60000);
-  const { data: logsData } = usePolling(() => api.getLogs({ limit: 50 }), 15000);
-  const { data: rainSkips } = usePolling(() => api.getRainSkips().catch(() => []), 10000);
-  const { data: schedules, error: schedulesError } = usePolling(() => api.getSchedules(), 30000);
+  const { data: logsData } = usePolling(() => api.getLogs({ limit: 50 }), 15000, {
+    liveMs: 60_000, events: ['zone:start', 'zone:stop', 'alert:new'],
+  });
+  const { data: rainSkips } = usePolling(() => api.getRainSkips().catch(() => []), 10000, { liveMs: 60_000, events: ['alert:new'] });
+  const { data: schedules, error: schedulesError } = usePolling(() => api.getSchedules(), 30000, { liveMs: 60_000, events: ['alert:new'] });
   const { data: settings } = useApi(() => api.getSettings());
-  const { data: soilSettings } = usePolling(() => api.getSoilSettings().catch(() => null), 10000);
+  const { data: soilSettings } = usePolling(() => api.getSoilSettings().catch(() => null), 10000, { liveMs: 60_000 });
   const soilEnabled = soilSettings?.moistureSkipEnabled ?? false;
-  const { data: soilDevices } = usePolling(() => api.getSoilDevices().catch(() => []), 10000);
-  const { data: soilCurrent } = usePolling(() => api.getSoilCurrent().catch(() => []), 10000);
+  const { data: soilDevices } = usePolling(() => api.getSoilDevices().catch(() => []), 10000, { liveMs: 60_000, enabled: soilEnabled });
+  const { data: soilCurrent } = usePolling(() => api.getSoilCurrent().catch(() => []), 10000, {
+    liveMs: 60_000, events: ['soil:reading'], enabled: soilEnabled,
+  });
   const { data: zoneProfiles } = useApi(() => api.getZoneProfiles());
   const [tempUnit, setTempUnit] = useState<'F' | 'C'>('F');
   const [allStopped, setAllStopped] = useState(false);
@@ -103,10 +120,22 @@ export function Dashboard() {
 
   const runningCount = zones?.filter(z => z.status === 'running').length ?? 0;
 
+  // Without internet the server answers with stand-in values; don't show them as real.
+  const hasForecast = !!weather && weather.forecastDays.length > 0;
+  const nextCycle = schedules ? getNextRun(schedules, weather?.sunrise, weather?.sunset) : null;
+  // A leak must never sit behind a newer, milder alert.
+  const topAlert = alerts?.find(a => a.severity === 'critical') ?? alerts?.find(a => a.severity === 'warning') ?? alerts?.[0];
+
   return (
     <div className="space-y-6 animate-fade-in">
+      <ActionNotice action={action} sticky />
+      {allStopped && runningCount === 0 && !action.failure && !offline && (
+        <Notice tone="success" onDismiss={() => setAllStopped(false)}>All zones are stopped.</Notice>
+      )}
+
+      <div className="grid gap-4 xl:grid-cols-12 xl:gap-6">
       {/* Header */}
-      <div className="flex items-end justify-between">
+      <div className="flex items-end justify-between xl:col-span-4 xl:flex-col xl:items-start">
         <div>
           {/* Mobile: Hydra logo, Desktop: "Dashboard" */}
           <h1 className="font-headline text-display-sm text-on-surface">
@@ -142,22 +171,21 @@ export function Dashboard() {
         </button>
       </div>
 
-      <ActionNotice action={action} sticky />
-      {allStopped && runningCount === 0 && !action.failure && !offline && (
-        <Notice tone="success" onDismiss={() => setAllStopped(false)}>All zones are stopped.</Notice>
-      )}
-
-      {/* Alerts */}
-      {alerts && alerts.length > 0 && (
-        <div className="space-y-2" aria-live="polite" aria-relevant="additions">
-          {alerts.slice(0, 3).map((a) => (
-            <AlertBanner key={a.id} alert={a} onDismiss={handleDismiss} dismissing={action.isPending(`alert-${a.id}`)} />
-          ))}
+      {/* The one that matters most; the rest are a tap away. */}
+      {alerts && topAlert && (
+        <div className="xl:order-last xl:col-span-12" aria-live="polite" aria-relevant="additions">
+          <AlertBanner alert={topAlert} onDismiss={handleDismiss} dismissing={action.isPending(`alert-${topAlert.id}`)} />
+          {alerts.length > 1 && (
+            <Link to="/alerts" className="tap mt-1 inline-flex items-center gap-1 rounded-lg py-1.5 text-sm text-primary hover:underline">
+              {alerts.length - 1} more alert{alerts.length > 2 ? 's' : ''}
+              <Icon name="chevron_right" size={16} />
+            </Link>
+          )}
         </div>
       )}
 
-      {/* Telemetry Row */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+      {/* Telemetry */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:col-span-8">
         <Card className="overflow-hidden" accent={status?.masterValve === 'open' ? 'cyan' : 'none'}>
           <button
             type="button"
@@ -179,6 +207,12 @@ export function Dashboard() {
               }`}>
                 {!status ? '--' : status.masterValve === 'open' ? 'OPEN' : 'CLOSED'}
               </span>
+              {status && (
+                <span aria-hidden="true" className="mt-auto flex items-center gap-0.5 pt-1 text-xs font-medium text-primary">
+                  {status.masterValve === 'open' ? 'Close valve' : 'Open valve'}
+                  <Icon name="chevron_right" size={14} />
+                </span>
+              )}
           </button>
         </Card>
 
@@ -187,11 +221,23 @@ export function Dashboard() {
           dailyTotalGallons={status?.dailyTotalGallons ?? null}
         />
 
-        {weather ? (
-          <WeatherSnap weather={weather} tempUnit={tempUnit} onUnitChange={handleUnitChange} />
-        ) : (
-          <TelemetryCard icon="cloud" label="Weather" value="--" />
-        )}
+        <Card className="col-span-2 overflow-hidden lg:col-span-1">
+          <Link to="/schedules" className="flex h-full flex-col items-start p-4 transition-colors hover:bg-surface-container-high">
+            <span className="mb-2 flex items-center gap-2">
+              <Icon name="schedule" className={nextCycle ? 'text-secondary' : 'text-on-surface-variant'} size={18} />
+              <span className="text-label-sm uppercase text-on-surface-variant">Next Cycle</span>
+            </span>
+            <span className={`whitespace-nowrap font-headline text-display-sm tabular-nums ${nextCycle ? 'text-secondary' : 'text-on-surface-muted'}`}>
+              {nextCycle ? nextCycle.time : schedules ? 'None' : '--'}
+            </span>
+            <span className="mt-1 text-xs text-on-surface-variant">
+              {nextCycle
+                ? `${nextCycle.day} · ${zones?.find(z => z.zone === nextCycle.zone)?.name ?? `Zone ${nextCycle.zone}`}`
+                : schedules ? 'No upcoming runs' : 'Schedules not loaded yet'}
+            </span>
+          </Link>
+        </Card>
+      </div>
       </div>
 
       {/* Rain Delay — single consolidated card */}
@@ -262,9 +308,9 @@ export function Dashboard() {
             {zones && !schedules && schedulesError && (
               <p className="mb-3 text-sm text-secondary">Schedules couldn’t be loaded, so next runs aren’t shown.</p>
             )}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy={!zones && !zonesError}>
+            <div className="zone-matrix grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy={!zones && !zonesError}>
               {!zones && !zonesError && Array.from({ length: 6 }, (_, i) => (
-                <div key={i} aria-hidden="true" className="h-44 rounded-xl border-etched bg-surface-container-low animate-pulse" />
+                <div key={i} aria-hidden="true" className="h-32 rounded-xl border-etched bg-surface-container-low animate-pulse" />
               ))}
               {zones?.map((zone) => (
                 <ZoneCard
@@ -312,7 +358,8 @@ export function Dashboard() {
           )}
 
           {/* Weather Widget */}
-          {weather && (
+          {!hasForecast && <TelemetryCard icon="cloud" label="Weather" value="--" subtitle={weather ? 'Forecast unavailable' : undefined} />}
+          {weather && hasForecast && (
             <WeatherWidget
               weather={weather}
               tempUnit={tempUnit}
@@ -327,48 +374,5 @@ export function Dashboard() {
         </div>
       </div>
     </div>
-  );
-}
-
-// ── Compact weather card for telemetry row ──────────────
-
-const WMO_ICONS: Record<number, IconName> = {
-  0: 'sunny', 1: 'partly_cloudy_day', 2: 'partly_cloudy_day', 3: 'cloud',
-  45: 'foggy', 48: 'foggy', 51: 'grain', 53: 'grain', 55: 'grain',
-  61: 'rainy', 63: 'rainy', 65: 'rainy', 71: 'ac_unit', 73: 'ac_unit', 75: 'ac_unit',
-  80: 'rainy', 81: 'rainy', 82: 'rainy', 95: 'thunderstorm', 96: 'thunderstorm', 99: 'thunderstorm',
-};
-
-function toC(f: number): number { return (f - 32) * 5 / 9; }
-
-function WeatherSnap({ weather, tempUnit, onUnitChange }: {
-  weather: api.WeatherData;
-  tempUnit: 'F' | 'C';
-  onUnitChange: (u: 'F' | 'C') => void;
-}) {
-  const temp = tempUnit === 'C' ? toC(weather.temperatureF) : weather.temperatureF;
-  const iconName = WMO_ICONS[weather.weatherCode] ?? 'cloud';
-  const precip = weather.precipitationProbability;
-
-  const nextUnit = tempUnit === 'F' ? 'C' : 'F';
-
-  return (
-    <Card accent={precip >= 40 ? 'amber' : 'none'} className="col-span-2 p-4 lg:col-span-1">
-      <div className="flex items-center gap-2 mb-2">
-        <Icon name={iconName} className="text-primary" size={18} />
-        <span className="text-label-sm uppercase text-on-surface-variant">
-          Weather
-        </span>
-      </div>
-      <div className="flex items-baseline gap-1">
-        <button type="button" onClick={() => onUnitChange(nextUnit)} aria-label={`${Math.round(temp)}°${tempUnit}. Show in °${nextUnit}`} className="tap-area font-headline text-display-sm text-on-surface hover:text-primary transition-colors">
-          {Math.round(temp)}°
-        </button>
-        <span className="text-label-md text-on-surface-variant">{tempUnit}</span>
-      </div>
-      <p className="mt-1 text-xs text-on-surface-muted">
-        {weather.description} · {precip}% rain
-      </p>
-    </Card>
   );
 }

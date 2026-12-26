@@ -1,6 +1,7 @@
 import { useState, useMemo, useId, type PointerEvent } from 'react';
 import * as api from '@/lib/api';
-import { useApi, usePolling } from '@/hooks/useApi';
+import { useApi } from '@/hooks/useApi';
+import { useStatus } from '@/hooks/useStatus';
 import { Card } from '@/components/Card';
 import { Icon } from '@/components/Icon';
 import { Notice } from '@/components/Notice';
@@ -59,7 +60,7 @@ export function Logs() {
     [page, zoneFilter],
   );
   const { data: zones } = useApi(() => api.getZones());
-  const { data: status } = usePolling(() => api.getSystemStatus(), 5000);
+  const { status } = useStatus();
 
   // Aggregate stats from all logs (fetch a larger set for stats)
   const { data: allLogs } = useApi(() => api.getLogs({ limit: 500 }));

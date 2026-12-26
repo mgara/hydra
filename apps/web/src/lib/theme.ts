@@ -1,4 +1,12 @@
 import { createContext, useContext } from 'react';
+import lawn from '@/assets/bg/lawn.webp';
+import lawnThumb from '@/assets/bg/lawn-thumb.webp';
+import japaneseGarden from '@/assets/bg/japanese-garden.webp';
+import japaneseGardenThumb from '@/assets/bg/japanese-garden-thumb.webp';
+import topiary from '@/assets/bg/topiary.webp';
+import topiaryThumb from '@/assets/bg/topiary-thumb.webp';
+import zenGarden from '@/assets/bg/zen-garden.webp';
+import zenGardenThumb from '@/assets/bg/zen-garden-thumb.webp';
 
 export type ThemeId = 'none' | 'lawn' | 'japanese-garden' | 'topiary' | 'zen-garden';
 
@@ -7,14 +15,16 @@ export interface ThemeDef {
   name: string;
   /** Path to background image (empty for none) */
   image: string;
+  /** Small version for the picker in Settings */
+  thumb: string;
 }
 
 export const THEMES: ThemeDef[] = [
-  { id: 'none',            name: 'None',            image: '' },
-  { id: 'lawn',            name: 'Lawn',            image: '/bg/lawn.png' },
-  { id: 'japanese-garden', name: 'Japanese Garden',  image: '/bg/japanese-garden.webp' },
-  { id: 'topiary',         name: 'Topiary',         image: '/bg/topiary.webp' },
-  { id: 'zen-garden',      name: 'Zen Garden',      image: '/bg/zen-garden.webp' },
+  { id: 'none',            name: 'None',            image: '', thumb: '' },
+  { id: 'lawn',            name: 'Lawn',            image: lawn, thumb: lawnThumb },
+  { id: 'japanese-garden', name: 'Japanese Garden',  image: japaneseGarden, thumb: japaneseGardenThumb },
+  { id: 'topiary',         name: 'Topiary',         image: topiary, thumb: topiaryThumb },
+  { id: 'zen-garden',      name: 'Zen Garden',      image: zenGarden, thumb: zenGardenThumb },
 ];
 
 const STORAGE_KEY = 'hydra-theme';

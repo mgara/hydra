@@ -1,9 +1,9 @@
-// Downloads the app's fonts into public/fonts so the UI never needs the internet
+// Downloads the app's fonts into src/assets/fonts so the UI never needs the internet
 // at runtime. Re-run after editing src/lib/icons.ts:  node scripts/fetch-fonts.mjs
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const root = new URL('../', import.meta.url);
-const out = new URL('public/fonts/', root);
+const out = new URL('src/assets/fonts/', root);
 const API = 'https://fonts.googleapis.com/css2';
 // Google serves woff2 only to browsers it recognises.
 const headers = { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36' };

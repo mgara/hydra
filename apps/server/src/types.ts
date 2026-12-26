@@ -186,7 +186,8 @@ export type WsEventType =
   | 'weather:update'
   | 'flow:reading'
   | 'soil:reading'
-  | 'schedule:triggered';
+  | 'schedule:triggered'
+  | 'heartbeat';
 
 export interface WsEvent {
   type: WsEventType;

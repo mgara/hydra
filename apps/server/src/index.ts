@@ -14,6 +14,7 @@ import type { BleManager } from './ble/index.js';
 import type { MqttClient } from './mqtt/client.js';
 import os from 'node:os';
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 function getLocalIp(): string {
   const interfaces = os.networkInterfaces();
@@ -44,7 +45,7 @@ function getWifiSsid(): string {
 function getWifiRssi(): number {
   try {
     if (process.platform === 'linux') {
-      const raw = execSync('cat /proc/net/wireless', { timeout: 2000, encoding: 'utf8' });
+      const raw = readFileSync('/proc/net/wireless', 'utf8');
       const lines = raw.trim().split('\n');
       if (lines.length >= 3) {
         const match = lines[2].match(/\s+-?\d+\.\s+(-?\d+)\./);

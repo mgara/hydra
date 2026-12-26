@@ -1,7 +1,18 @@
 import { usePolling } from '@/hooks/useApi';
 import * as api from '@/lib/api';
+import type { LiveEvent } from '@/lib/live';
 import { Card } from './Card';
 import { Icon } from './Icon';
+
+function applyFlow(flow: api.FlowCurrent, { type, data }: LiveEvent): api.FlowCurrent | undefined {
+  if (type === 'flow:reading') return { ...flow, gpm: (data as { gpm: number }).gpm };
+  if (type === 'zone:update') {
+    // Zones share one sensor, so any running zone carries the current flow.
+    const running = (data as api.ZoneState[]).find(z => z.status === 'running');
+    return running ? { ...flow, gpm: running.flowGpm } : flow;
+  }
+  return undefined;
+}
 
 interface FlowCardProps {
   /** null while unknown */
@@ -10,8 +21,10 @@ interface FlowCardProps {
 }
 
 export function FlowCard({ flowGpm, dailyTotalGallons }: FlowCardProps) {
-  const { data: readings } = usePolling(() => api.getFlowReadings({ limit: 30 }), 10000);
-  const { data: flowCurrent } = usePolling(() => api.getFlowCurrent(), 3000);
+  const { data: readings } = usePolling(() => api.getFlowReadings({ limit: 30 }), 10000, { liveMs: 30_000, events: ['zone:start', 'zone:stop'] });
+  const { data: flowCurrent } = usePolling(() => api.getFlowCurrent(), 3000, {
+    liveMs: 30_000, events: ['flow:reading', 'zone:update', 'zone:start', 'zone:stop'], apply: applyFlow,
+  });
 
   const currentGpm = flowCurrent?.gpm ?? flowGpm;
   const hasFlow = currentGpm != null && currentGpm > 0.05;

@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import type { FastifyInstance } from 'fastify';
 import type { ZoneManager } from '../../zones/manager.js';
@@ -121,7 +121,7 @@ export function registerSystemRoutes(
 function getCpuTemp(): number | null {
   if (!IS_PRODUCTION) return 42 + Math.random() * 5; // mock
   try {
-    const raw = execSync('cat /sys/class/thermal/thermal_zone0/temp', { encoding: 'utf8' });
+    const raw = readFileSync('/sys/class/thermal/thermal_zone0/temp', 'utf8');
     return Math.round(parseInt(raw, 10) / 100) / 10;
   } catch {
     return null;

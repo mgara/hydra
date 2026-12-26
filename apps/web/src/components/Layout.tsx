@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { NavBar, Sidebar } from './NavBar';
 import { Icon } from './Icon';
@@ -6,16 +6,24 @@ import * as api from '@/lib/api';
 import { useTheme, THEMES } from '@/lib/theme';
 import { formatFullDate, formatTime, formatDateTime } from '@/lib/locale';
 import { useConnection } from '@/lib/connection';
+import { useStatusSource, type StatusContext } from '@/hooks/useStatus';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Notice } from './Notice';
 
-function useClock() {
-  const [now, setNow] = useState(new Date());
+/** Its own component, so the tick redraws this text and not the whole page. */
+function Clock() {
+  const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(id);
-  }, []);
-  return now;
+    // Wake just after each minute turns: the clock shows no seconds.
+    const id = setTimeout(() => setNow(new Date()), 60_050 - (Date.now() % 60_000));
+    return () => clearTimeout(id);
+  }, [now]);
+  return (
+    <>
+      <span className="text-xs text-on-surface-variant tabular-nums">{formatFullDate(now)}</span>
+      <span className="text-xs text-primary tabular-nums font-medium">{formatTime(now)}</span>
+    </>
+  );
 }
 
 function ThemeBackground({ theme }: { theme: string }) {
@@ -63,28 +71,20 @@ function OfflineBanner() {
 }
 
 export function Layout() {
-  const now = useClock();
   const { theme } = useTheme();
   const { pathname } = useLocation();
   const [serverIp, setServerIp] = useState<string | null>(null);
   const [wifiRssi, setWifiRssi] = useState<number | null>(null);
-  const [cpuTemp, setCpuTemp] = useState<number | null>(null);
+  const { data: status, refetch: refetchStatus } = useStatusSource();
+  const cpuTemp = status?.cpuTempC ?? null;
+  const context = useMemo<StatusContext>(() => ({ status, refetchStatus }), [status, refetchStatus]);
 
   useEffect(() => {
     api.health().then(h => {
       if (h.ip) setServerIp(h.ip);
       if (h.wifiRssi != null) setWifiRssi(h.wifiRssi);
     }).catch(() => {});
-
-    // Poll system status for CPU temp; doubles as the connection heartbeat
-    const fetchTemp = () => api.getSystemStatus().then(s => setCpuTemp(s.cpuTempC)).catch(() => {});
-    fetchTemp();
-    const id = setInterval(fetchTemp, 10000);
-    return () => clearInterval(id);
   }, []);
-
-  const dateStr = formatFullDate(now);
-  const timeStr = formatTime(now);
 
   return (
     <div className={`min-h-screen ${theme === 'none' ? 'bg-surface' : 'bg-transparent'}`} data-theme-bg={theme !== 'none' ? '' : undefined}>
@@ -96,12 +96,7 @@ export function Layout() {
           theme === 'none' ? 'bg-surface-container-lowest/90 backdrop-blur-sm' : 'glass'
         }`}>
           <div className="flex items-center gap-3">
-            <span className="text-xs text-on-surface-variant tabular-nums">
-              {dateStr}
-            </span>
-            <span className="text-xs text-primary tabular-nums font-medium">
-              {timeStr}
-            </span>
+            <Clock />
           </div>
           <div className="flex items-center gap-1.5">
             <div className="mr-3 hidden items-center gap-4 sm:flex short:flex">
@@ -117,12 +112,7 @@ export function Layout() {
         }`}>
           <div className="flex items-center gap-4">
             <Icon name="calendar_today" size={16} className="text-on-surface-variant" />
-            <span className="text-xs text-on-surface-variant tabular-nums">
-              {dateStr}
-            </span>
-            <span className="text-xs text-primary tabular-nums font-medium">
-              {timeStr}
-            </span>
+            <Clock />
           </div>
           <div className="flex items-center gap-5">
             {cpuTemp != null && (
@@ -157,7 +147,7 @@ export function Layout() {
         <main className="safe-x pt-4 pb-[calc(var(--bottom-bar)+2rem)] lg:pt-6">
           <OfflineBanner />
           <ErrorBoundary key={pathname}>
-            <Outlet />
+            <Outlet context={context} />
           </ErrorBoundary>
         </main>
       </div>

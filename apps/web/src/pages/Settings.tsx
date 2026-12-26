@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useId, useRef } from 'react';
-import { useApi, usePolling } from '@/hooks/useApi';
+import { useApi } from '@/hooks/useApi';
+import { useStatus } from '@/hooks/useStatus';
 import * as api from '@/lib/api';
 import { Card } from '@/components/Card';
 import { Icon } from '@/components/Icon';
@@ -131,8 +132,8 @@ export function Settings() {
 
 function TimezoneCard() {
   const id = useId();
-  const { data: status, refetch } = usePolling(() => api.getSystemStatus(), 30000);
-  const action = useAction(() => { void refetch(); });
+  const { status, refetchStatus } = useStatus();
+  const action = useAction(() => { void refetchStatus(); });
   const current = status?.timezone;
   if (!current) return null;
 
@@ -203,7 +204,7 @@ function ThemePickerCard() {
             {t.image ? (
               <div
                 className="w-full aspect-video rounded-lg bg-cover bg-center border border-outline-variant/20"
-                style={{ backgroundImage: `url(${t.image})` }}
+                style={{ backgroundImage: `url(${t.thumb})` }}
               />
             ) : (
               <div className="w-full aspect-video rounded-lg border border-outline-variant/20 bg-surface flex items-center justify-center">

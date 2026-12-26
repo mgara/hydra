@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import Fastify from 'fastify';
+import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
@@ -21,6 +21,7 @@ import type { MqttClient } from '../mqtt/client.js';
 import * as db from '../db/queries.js';
 import os from 'node:os';
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 const loggerConfig = IS_PRODUCTION
   ? { level: 'warn' }
@@ -52,7 +53,7 @@ function getWifiRssi(): number | null {
   try {
     if (process.platform === 'linux') {
       // Raspberry Pi / Linux: parse /proc/net/wireless
-      const raw = execSync('cat /proc/net/wireless', { timeout: 2000, encoding: 'utf8' });
+      const raw = readFileSync('/proc/net/wireless', 'utf8');
       const lines = raw.trim().split('\n');
       // Data lines start after 2 header lines
       if (lines.length >= 3) {
@@ -71,6 +72,29 @@ function getWifiRssi(): number | null {
     // No WiFi or command unavailable
   }
   return null;
+}
+
+async function serveWebApp(app: FastifyInstance): Promise<void> {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  await app.register(fastifyStatic, {
+    root: path.resolve(__dirname, '../../../web/dist'),
+    wildcard: false,
+    preCompressed: true, // .gz files written by the web build
+    cacheControl: false,
+    setHeaders: (res, file) => {
+      res.setHeader('Vary', 'Origin, Accept-Encoding');
+      // Names in assets/ change with their content; everything else must be re-checked.
+      res.setHeader('Cache-Control', file.includes(`${path.sep}assets${path.sep}`)
+        ? 'public, max-age=31536000, immutable'
+        : 'no-cache');
+    },
+  });
+  // SPA fallback — serve index.html for non-API routes
+  app.setNotFoundHandler((req, reply) => {
+    // A page from before an update must not get HTML in place of a script.
+    if (req.url.startsWith('/assets/')) return reply.status(404).send();
+    return reply.sendFile('index.html');
+  });
 }
 
 /** Full operational server — all routes + WebSocket */
@@ -110,15 +134,7 @@ export async function createServer(zoneManager: ZoneManager, gpio: GpioControlle
   registerWebSocket(app, zoneManager, flowMonitor, mqttClient);
 
   // Serve web UI static files in production
-  if (IS_PRODUCTION) {
-    const __dirname = path.dirname(fileURLToPath(import.meta.url));
-    const webRoot = path.resolve(__dirname, '../../../web/dist');
-    await app.register(fastifyStatic, { root: webRoot, wildcard: false });
-    // SPA fallback — serve index.html for non-API routes
-    app.setNotFoundHandler((_req, reply) => {
-      return reply.sendFile('index.html');
-    });
-  }
+  if (IS_PRODUCTION) await serveWebApp(app);
 
   return app;
 }
@@ -149,14 +165,7 @@ export async function createSetupServer(onSetupComplete?: () => Promise<void>) {
   });
 
   // Serve web UI static files in production
-  if (IS_PRODUCTION) {
-    const __dirname = path.dirname(fileURLToPath(import.meta.url));
-    const webRoot = path.resolve(__dirname, '../../../web/dist');
-    await app.register(fastifyStatic, { root: webRoot, wildcard: false });
-    app.setNotFoundHandler((_req, reply) => {
-      return reply.sendFile('index.html');
-    });
-  }
+  if (IS_PRODUCTION) await serveWebApp(app);
 
   return app;
 }

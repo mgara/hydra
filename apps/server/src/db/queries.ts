@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { getDb, batchWriteThenRead } from './index.js';
 import type { Schedule, ScheduleInput, ExecutionLog, Alert, AlertSeverity, SystemConfig, GpioAssignment, GpioPinConfig, SetupInput, StartMode } from '../types.js';
 import type { Row } from '@libsql/client';
@@ -418,12 +419,17 @@ export async function getRecentRainSkips(): Promise<Array<{
 
 // ── Alert Queries ───────────────────────────────────────
 
+/** Emits 'created' for each new alert, so connected clients hear about it. */
+export const alertEvents = new EventEmitter();
+
 export async function createAlert(severity: AlertSeverity, title: string, message: string): Promise<number> {
   const result = await getDb().execute({
     sql: 'INSERT INTO alerts (severity, title, message) VALUES (?, ?, ?)',
     args: [severity, title, message],
   });
-  return Number(result.lastInsertRowid);
+  const id = Number(result.lastInsertRowid);
+  alertEvents.emit('created', { id, severity, title, message });
+  return id;
 }
 
 export async function getAlerts(includeDismissed = false): Promise<Alert[]> {

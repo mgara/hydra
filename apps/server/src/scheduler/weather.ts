@@ -59,8 +59,9 @@ export async function fetchWeather(): Promise<WeatherData> {
       temperatureF: data.current.temperature_2m,
       humidity: data.current.relative_humidity_2m,
       precipitationProbability: data.current.precipitation_probability ?? forecastDays[0]?.precipitationProbability ?? 0,
-      description: forecastDays[0]?.description ?? 'Unknown',
-      weatherCode: data.current.weather_code ?? 0,
+      // Current conditions, to match the current temperature beside them.
+      description: weatherCodeToDescription(data.current.weather_code ?? forecastDays[0]?.weatherCode ?? -1),
+      weatherCode: data.current.weather_code ?? forecastDays[0]?.weatherCode ?? 0,
       forecastDays,
       heatWave: { active: false, severity: 'none', consecutiveDays: 0, peakTempF: null, boostMultiplier: 1.0 },
     };
