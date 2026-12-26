@@ -1,4 +1,29 @@
+import { EventEmitter } from 'node:events';
 import { getDb, batchWriteThenRead } from './index.js';
+import { normalizeExpiry, toLocalDate } from '../lib/expiry.js';
+// ── Timestamps ──────────────────────────────────────────
+// SQLite's datetime('now') stores UTC as "YYYY-MM-DD HH:MM:SS" with no zone
+// marker, which JavaScript parses as local time. Everything leaving this module
+// is converted to ISO 8601 with a "Z"; date filters coming in go through SQLite's
+// datetime(?) so both sides of a comparison share one format.
+function toIso(value) {
+    const text = String(value);
+    return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(text) ? `${text.replace(' ', 'T')}Z` : text;
+}
+function withIsoTimes(row, ...columns) {
+    const out = { ...row };
+    for (const column of columns) {
+        if (out[column] != null)
+            out[column] = toIso(out[column]);
+    }
+    return out;
+}
+/** Midnight today on the controller's clock. Pass it through datetime(?) when comparing. */
+function localDayStart() {
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    return midnight.toISOString();
+}
 // ── System Config Queries ───────────────────────────────
 export async function isSetupComplete() {
     try {
@@ -183,8 +208,8 @@ export async function getEnabledSchedules() {
     const result = await getDb().execute('SELECT * FROM schedules WHERE enabled = 1 ORDER BY start_time');
     return rowsToSchedules(result.rows);
 }
-export async function createSchedule(input) {
-    const result = await getDb().execute({
+function insertScheduleStatement(input) {
+    return {
         sql: `INSERT INTO schedules (zone, name, start_time, start_mode, start_offset, duration_minutes, days, enabled, rain_skip, priority, smart, expires_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         args: [
@@ -201,8 +226,19 @@ export async function createSchedule(input) {
             input.smart ? 1 : 0,
             resolveExpiresAt(input),
         ],
-    });
+    };
+}
+export async function createSchedule(input) {
+    const result = await getDb().execute(insertScheduleStatement(input));
     return Number(result.lastInsertRowid);
+}
+/** Swap the whole schedule set in one transaction. Log history is kept, detached. */
+export async function replaceSchedules(inputs) {
+    await getDb().batch([
+        'UPDATE execution_logs SET schedule_id = NULL WHERE schedule_id IS NOT NULL',
+        'DELETE FROM schedules',
+        ...inputs.map(insertScheduleStatement),
+    ], 'write');
 }
 export async function updateSchedule(id, input) {
     const fields = [];
@@ -291,11 +327,11 @@ export async function getLogs(opts = {}) {
         params.push(opts.zone);
     }
     if (opts.dateFrom) {
-        conditions.push('started_at >= ?');
+        conditions.push('started_at >= datetime(?)');
         params.push(opts.dateFrom);
     }
     if (opts.dateTo) {
-        conditions.push('started_at <= ?');
+        conditions.push('started_at <= datetime(?)');
         params.push(opts.dateTo);
     }
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -310,7 +346,7 @@ export async function getLogs(opts = {}) {
         args: [...params, limit, offset],
     });
     return {
-        logs: logsResult.rows,
+        logs: logsResult.rows.map(row => withIsoTimes(row, 'started_at', 'ended_at', 'created_at')),
         total: Number(totalResult.rows[0].count),
     };
 }
@@ -324,20 +360,20 @@ export async function getWeeklyVolume() {
     return Number(result.rows[0].total);
 }
 export async function getDailyVolume() {
-    const result = await getDb().execute(`
-    SELECT COALESCE(SUM(volume_gallons), 0) as total
-    FROM execution_logs
-    WHERE started_at >= datetime('now', 'start of day')
-      AND status = 'completed'
-  `);
+    const result = await getDb().execute({
+        sql: `SELECT COALESCE(SUM(volume_gallons), 0) as total
+          FROM execution_logs
+          WHERE started_at >= datetime(?) AND status = 'completed'`,
+        args: [localDayStart()],
+    });
     return Number(result.rows[0].total);
 }
 /** Check if a schedule already has a log entry today around its start time */
 export async function hasRecentLog(scheduleId, startTime) {
     const result = await getDb().execute({
         sql: `SELECT COUNT(*) as count FROM execution_logs
-          WHERE schedule_id = ? AND started_at >= datetime('now', 'start of day')`,
-        args: [scheduleId],
+          WHERE schedule_id = ? AND started_at >= datetime(?)`,
+        args: [scheduleId, localDayStart()],
     });
     return Number(result.rows[0].count) > 0;
 }
@@ -349,23 +385,27 @@ export async function getRecentRainSkips() {
     WHERE status = 'rain_skip' AND started_at >= datetime('now', '-24 hours')
     ORDER BY started_at DESC
   `);
-    return result.rows;
+    return result.rows.map(row => withIsoTimes(row, 'started_at'));
 }
 // ── Alert Queries ───────────────────────────────────────
+/** Emits 'created' for each new alert, so connected clients hear about it. */
+export const alertEvents = new EventEmitter();
 export async function createAlert(severity, title, message) {
     const result = await getDb().execute({
         sql: 'INSERT INTO alerts (severity, title, message) VALUES (?, ?, ?)',
         args: [severity, title, message],
     });
-    return Number(result.lastInsertRowid);
+    const id = Number(result.lastInsertRowid);
+    alertEvents.emit('created', { id, severity, title, message });
+    return id;
 }
 export async function getAlerts(includeDismissed = false) {
     if (includeDismissed) {
         const result = await getDb().execute('SELECT * FROM alerts ORDER BY created_at DESC LIMIT 100');
-        return result.rows;
+        return result.rows.map(row => withIsoTimes(row, 'created_at'));
     }
     const result = await getDb().execute('SELECT * FROM alerts WHERE dismissed = 0 ORDER BY created_at DESC LIMIT 100');
-    return result.rows;
+    return result.rows.map(row => withIsoTimes(row, 'created_at'));
 }
 export async function dismissAlert(id) {
     await getDb().execute({ sql: 'UPDATE alerts SET dismissed = 1 WHERE id = ?', args: [id] });
@@ -414,7 +454,7 @@ export async function getFlowReadings(opts = {}) {
     const conditions = [];
     const params = [];
     if (opts.since) {
-        conditions.push('timestamp >= ?');
+        conditions.push('timestamp >= datetime(?)');
         params.push(opts.since);
     }
     if (opts.zone) {
@@ -427,7 +467,7 @@ export async function getFlowReadings(opts = {}) {
         sql: `SELECT * FROM flow_readings ${where} ORDER BY timestamp DESC LIMIT ?`,
         args: [...params, limit],
     });
-    return result.rows;
+    return result.rows.map(row => withIsoTimes(row, 'timestamp'));
 }
 export async function pruneOldFlowReadings(olderThanDays = 7) {
     await getDb().execute({
@@ -465,7 +505,7 @@ export async function getSoilReadings(opts = {}) {
         params.push(opts.zone);
     }
     if (opts.since) {
-        conditions.push('timestamp >= ?');
+        conditions.push('timestamp >= datetime(?)');
         params.push(opts.since);
     }
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -474,14 +514,14 @@ export async function getSoilReadings(opts = {}) {
         sql: `SELECT * FROM soil_readings ${where} ORDER BY timestamp DESC LIMIT ?`,
         args: [...params, limit],
     });
-    return result.rows;
+    return result.rows.map(row => withIsoTimes(row, 'timestamp'));
 }
 export async function getLatestSoilReadingForZone(zone) {
     const result = await getDb().execute({
         sql: `SELECT * FROM soil_readings WHERE zone = ? ORDER BY timestamp DESC LIMIT 1`,
         args: [zone],
     });
-    return result.rows[0] ?? null;
+    return result.rows[0] ? withIsoTimes(result.rows[0], 'timestamp') : null;
 }
 export async function getSoilDevices() {
     const result = await getDb().execute(`
@@ -492,7 +532,7 @@ export async function getSoilDevices() {
   `);
     return result.rows.map(r => ({
         device: r.device,
-        lastSeen: r.lastSeen,
+        lastSeen: toIso(r.lastSeen),
         zone: r.zone != null ? Number(r.zone) : null,
     }));
 }
@@ -506,11 +546,11 @@ export async function pruneOldSoilReadings(olderThanDays = 30) {
 /** Resolve expiresAt from absolute date or relative weeks */
 function resolveExpiresAt(input) {
     if (input.expiresAt !== undefined)
-        return input.expiresAt;
+        return normalizeExpiry(input.expiresAt);
     if (input.expiresInWeeks != null && input.expiresInWeeks > 0) {
         const d = new Date();
         d.setDate(d.getDate() + input.expiresInWeeks * 7);
-        return d.toISOString();
+        return toLocalDate(d);
     }
     return null;
 }
@@ -529,9 +569,9 @@ function rowToSchedule(row) {
         rainSkip: !!row.rain_skip,
         priority: !!row.priority,
         smart: !!row.smart,
-        expiresAt: row.expires_at ?? null,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
+        expiresAt: normalizeExpiry(row.expires_at),
+        createdAt: toIso(row.created_at),
+        updatedAt: toIso(row.updated_at),
     };
 }
 function rowsToSchedules(rows) {

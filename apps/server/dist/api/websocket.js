@@ -1,3 +1,4 @@
+import { alertEvents } from '../db/queries.js';
 const clients = new Set();
 export function registerWebSocket(app, zoneManager, flowMonitor, mqttClient) {
     app.get('/ws', { websocket: true }, (socket) => {
@@ -30,19 +31,26 @@ export function registerWebSocket(app, zoneManager, flowMonitor, mqttClient) {
     zoneManager.on('master:close', () => broadcast('system:status', { masterValve: 'closed' }));
     zoneManager.on('rain:delay', (data) => broadcast('weather:update', data));
     zoneManager.on('schedule:triggered', (data) => broadcast('schedule:triggered', data));
+    // Every alert, whichever module raised it
+    alertEvents.on('created', (data) => broadcast('alert:new', data));
     // Forward flow monitor events
     if (flowMonitor) {
         flowMonitor.on('flow:reading', (data) => broadcast('flow:reading', data));
-        flowMonitor.on('flow:alarm', (data) => broadcast('alert:new', data));
     }
     // Forward MQTT soil sensor events
     if (mqttClient) {
         mqttClient.on('soil:reading', (data) => broadcast('soil:reading', data));
     }
-    // Periodic zone state broadcast every 2 seconds (for countdown timers etc.)
+    // Every 2 seconds: zone states while watering (for countdown timers etc.),
+    // otherwise a heartbeat. Clients treat silence as a lost connection.
     setInterval(() => {
-        if (clients.size > 0 && zoneManager.getRunningZones().length > 0) {
+        if (clients.size === 0)
+            return;
+        if (zoneManager.getRunningZones().length > 0) {
             broadcast('zone:update', zoneManager.getAllZoneStates());
+        }
+        else {
+            broadcast('heartbeat', null);
         }
     }, 2000);
 }

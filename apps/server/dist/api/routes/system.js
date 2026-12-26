@@ -1,6 +1,7 @@
-import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import { IS_PRODUCTION } from '../../config.js';
+import { applyTimezone, getTimezone, isValidTimezone } from '../../lib/timezone.js';
 import * as db from '../../db/queries.js';
 import { getMatterStatus } from '../../matter/status.js';
 export function registerSystemRoutes(app, zoneManager, gpio) {
@@ -19,6 +20,7 @@ export function registerSystemRoutes(app, zoneManager, gpio) {
             rainDelayActive: rainDelay.active,
             rainDelayUntil: rainDelay.until,
             activeZones: zoneManager.getRunningZones().length,
+            timezone: getTimezone(),
         };
     });
     // GET /api/system/settings — all settings
@@ -30,8 +32,15 @@ export function registerSystemRoutes(app, zoneManager, gpio) {
         if (!req.body || typeof req.body !== 'object') {
             return reply.status(400).send({ error: 'Request body is required' });
         }
+        const { timezone } = req.body;
+        if (timezone !== undefined && !isValidTimezone(timezone)) {
+            return reply.status(400).send({ error: 'timezone must be an IANA name such as "America/Toronto"' });
+        }
         const updates = Object.entries(req.body);
-        return await db.setSettingsAndReadAll(updates);
+        const settings = await db.setSettingsAndReadAll(updates);
+        if (timezone !== undefined)
+            applyTimezone(timezone);
+        return settings;
     });
     // GET /api/system/alerts — active alerts
     app.get('/api/system/alerts', async (req) => {
@@ -50,12 +59,13 @@ export function registerSystemRoutes(app, zoneManager, gpio) {
     // POST /api/system/master-valve — toggle master valve
     app.post('/api/system/master-valve', async (req, reply) => {
         if (req.body.state === 'open') {
-            gpio.openMaster();
+            zoneManager.openMasterValve();
             return { masterValve: 'open' };
         }
         else if (req.body.state === 'closed') {
-            zoneManager.stopAll(); // close all zones first
-            gpio.closeMaster();
+            const stopping = zoneManager.stopAll(); // close all zones first
+            zoneManager.closeMasterValve();
+            await stopping;
             return { masterValve: 'closed' };
         }
         return reply.status(400).send({ error: 'state must be "open" or "closed"' });
@@ -82,8 +92,9 @@ export function registerSystemRoutes(app, zoneManager, gpio) {
     });
     // POST /api/system/force-shutdown — emergency kill all
     app.post('/api/system/force-shutdown', async () => {
-        zoneManager.stopAll();
-        gpio.closeMaster();
+        const stopping = zoneManager.stopAll();
+        zoneManager.closeMasterValve();
+        await stopping;
         await db.createAlert('critical', 'Force Shutdown', 'All zones stopped and master valve closed via force shutdown.');
         return { success: true, message: 'All zones stopped, master valve closed' };
     });
@@ -92,7 +103,7 @@ function getCpuTemp() {
     if (!IS_PRODUCTION)
         return 42 + Math.random() * 5; // mock
     try {
-        const raw = execSync('cat /sys/class/thermal/thermal_zone0/temp', { encoding: 'utf8' });
+        const raw = readFileSync('/sys/class/thermal/thermal_zone0/temp', 'utf8');
         return Math.round(parseInt(raw, 10) / 100) / 10;
     }
     catch {

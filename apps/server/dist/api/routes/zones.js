@@ -173,7 +173,7 @@ export function registerZoneRoutes(app, zoneManager) {
     });
     // POST /api/zones/stop-all — emergency stop all zones
     app.post('/api/zones/stop-all', async () => {
-        zoneManager.stopAll();
+        await zoneManager.stopAll();
         return { success: true, zones: zoneManager.getAllZoneStates() };
     });
 }

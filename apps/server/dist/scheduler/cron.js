@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import { IS_PRODUCTION } from '../config.js';
 import { shouldSkipForRain, getSolarTimes, computeSolarTime, getHeatWaveStatus } from './weather.js';
 import { calculateSmartDuration } from './smart.js';
+import { isExpired } from '../lib/expiry.js';
 import * as db from '../db/queries.js';
 const DAY_MAP = {
     sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6,
@@ -184,7 +185,7 @@ export class Scheduler {
     }
     async executeSchedule(scheduleId, overrideDuration) {
         const schedule = await db.getScheduleById(scheduleId);
-        if (!schedule || !schedule.enabled)
+        if (!schedule || !schedule.enabled || isExpired(schedule.expiresAt))
             return;
         // Smart irrigation: calculate duration from soil/plant profile if enabled
         let duration;
@@ -247,12 +248,11 @@ export class Scheduler {
     /** Disable schedules that have passed their expiry date */
     async disableExpiredSchedules() {
         const all = await db.getEnabledSchedules();
-        const now = new Date().toISOString();
         for (const s of all) {
-            if (s.expiresAt && s.expiresAt <= now) {
+            if (s.expiresAt && isExpired(s.expiresAt)) {
                 await db.updateSchedule(s.id, { enabled: false });
                 console.log(`[SCHEDULER] Schedule "${s.name}" (zone ${s.zone}) expired — disabled`);
-                await db.createAlert('info', 'Schedule Expired', `"${s.name}" (Zone ${s.zone}) has been automatically disabled — it expired on ${new Date(s.expiresAt).toLocaleDateString()}.`);
+                await db.createAlert('info', 'Schedule Expired', `"${s.name}" (Zone ${s.zone}) has been automatically disabled — it expired on ${new Date(`${s.expiresAt}T12:00:00`).toLocaleDateString()}.`);
             }
         }
     }

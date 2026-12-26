@@ -1,5 +1,6 @@
 import { MAX_ZONES, MAX_ZONES_WITH_PER_ZONE_FLOW } from '../../config.js';
 import { calculateGpioBudget } from '../../gpio/budget.js';
+import { applyTimezone, isValidTimezone } from '../../lib/timezone.js';
 import * as db from '../../db/queries.js';
 export function registerSetupRoutes(app, onSetupComplete) {
     // GET /api/setup/status — check if setup is complete
@@ -47,7 +48,10 @@ export function registerSetupRoutes(app, onSetupComplete) {
         if (existing?.setupComplete) {
             return reply.status(409).send({ error: 'Setup already complete. Reset first via POST /api/setup/reset.' });
         }
-        const { zoneCount, hasRainSensor, hasScreen, moistureSensorCount, perZoneFlow } = req.body;
+        const { zoneCount, hasRainSensor, hasScreen, moistureSensorCount, perZoneFlow, timezone } = req.body;
+        if (timezone !== undefined && !isValidTimezone(timezone)) {
+            return reply.status(400).send({ error: 'timezone must be an IANA name such as "America/Toronto"' });
+        }
         // Validate zone count
         const maxZones = perZoneFlow ? MAX_ZONES_WITH_PER_ZONE_FLOW : MAX_ZONES;
         if (!zoneCount || zoneCount < 1 || zoneCount > maxZones) {
@@ -72,6 +76,10 @@ export function registerSetupRoutes(app, onSetupComplete) {
         }
         // Execute setup
         await db.executeSetup(input, budget.assignments);
+        if (timezone !== undefined) {
+            await db.setSetting('timezone', timezone);
+            applyTimezone(timezone);
+        }
         // Load the config we just wrote
         const config = await db.getSystemConfig();
         const assignments = await db.getGpioAssignments();

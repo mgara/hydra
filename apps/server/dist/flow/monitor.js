@@ -111,8 +111,9 @@ export class FlowMonitor extends EventEmitter {
         console.log(`[FLOW] EXCESSIVE FLOW detected: ${gpm.toFixed(1)} GPM (max: ${this.settings.flowMaxGpm})`);
         this.lastAlarmTime.set('excessive', Date.now());
         // Emergency stop
-        this.zoneManager.stopAll();
-        this.gpio.closeMaster();
+        const stopping = this.zoneManager.stopAll();
+        this.zoneManager.closeMasterValve();
+        await stopping;
         // Record the anomaly
         await db.insertFlowReading(gpm, this.gpio.getFlowPulseCount(), activeZone, 'excessive');
         // Create critical alert
@@ -179,7 +180,7 @@ export class FlowMonitor extends EventEmitter {
         console.log(`[FLOW] LEAK detected: ${gpm.toFixed(1)} GPM with no active zones`);
         this.lastAlarmTime.set('leak', Date.now());
         // Close master valve
-        this.gpio.closeMaster();
+        this.zoneManager.closeMasterValve();
         // Record the anomaly
         await db.insertFlowReading(gpm, this.gpio.getFlowPulseCount(), null, 'leak');
         // Create critical alert

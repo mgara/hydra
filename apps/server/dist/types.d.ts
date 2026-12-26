@@ -75,6 +75,8 @@ export interface SystemStatus {
     rainDelayActive: boolean;
     rainDelayUntil: string | null;
     activeZones: number;
+    /** IANA zone the controller's clock and schedules follow. */
+    timezone: string;
 }
 export interface WeatherData {
     temperatureF: number;
@@ -116,6 +118,7 @@ export interface SetupInput {
     hasScreen?: boolean;
     moistureSensorCount?: number;
     perZoneFlow?: boolean;
+    timezone?: string;
 }
 export type GpioRole = 'master_valve' | 'master_flow' | 'rain_sensor' | 'zone_valve' | 'zone_flow';
 export interface GpioAssignment {
@@ -139,7 +142,7 @@ export interface GpioPinConfig {
     zoneValvePins: Record<number, number>;
     zoneFlowPins: Record<number, number>;
 }
-export type WsEventType = 'zone:update' | 'zone:start' | 'zone:stop' | 'system:status' | 'alert:new' | 'weather:update' | 'flow:reading' | 'soil:reading' | 'schedule:triggered';
+export type WsEventType = 'zone:update' | 'zone:start' | 'zone:stop' | 'system:status' | 'alert:new' | 'weather:update' | 'flow:reading' | 'soil:reading' | 'schedule:triggered' | 'heartbeat';
 export interface WsEvent {
     type: WsEventType;
     data: unknown;

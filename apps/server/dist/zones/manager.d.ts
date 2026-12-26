@@ -25,7 +25,10 @@ export declare class ZoneManager extends EventEmitter {
         success: boolean;
         error?: string;
     }>;
-    stopAll(): void;
+    /** Valves close synchronously; the promise settles once the logs are written. */
+    stopAll(): Promise<void>;
+    openMasterValve(): void;
+    closeMasterValve(): void;
     setRainDelay(hours: number): Promise<void>;
     clearRainDelay(): void;
     isRainDelayed(): boolean;

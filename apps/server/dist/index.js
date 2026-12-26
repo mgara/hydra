@@ -4,11 +4,13 @@ import * as db from './db/queries.js';
 import { createGpioController } from './gpio/controller.js';
 import { ZoneManager } from './zones/manager.js';
 import { FlowMonitor } from './flow/monitor.js';
+import { loadTimezone } from './lib/timezone.js';
 import { Scheduler } from './scheduler/cron.js';
 import { createServer, createSetupServer } from './api/server.js';
 import { startMdns, stopMdns } from './mdns.js';
 import os from 'node:os';
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 function getLocalIp() {
     const interfaces = os.networkInterfaces();
     for (const nets of Object.values(interfaces)) {
@@ -37,7 +39,7 @@ function getWifiSsid() {
 function getWifiRssi() {
     try {
         if (process.platform === 'linux') {
-            const raw = execSync('cat /proc/net/wireless', { timeout: 2000, encoding: 'utf8' });
+            const raw = readFileSync('/proc/net/wireless', 'utf8');
             const lines = raw.trim().split('\n');
             if (lines.length >= 3) {
                 const match = lines[2].match(/\s+-?\d+\.\s+(-?\d+)\./);
@@ -161,7 +163,7 @@ async function startOperationalMode() {
                 switch (action) {
                     case 'stop-all':
                         zoneManager.stopAll();
-                        gpio.closeMaster();
+                        zoneManager.closeMasterValve();
                         await db.createAlert('info', 'Stop All', 'All zones stopped via OLED button.');
                         console.log('[OLED] Stop all zones executed');
                         break;
@@ -172,7 +174,7 @@ async function startOperationalMode() {
                         break;
                     case 'shutdown':
                         zoneManager.stopAll();
-                        gpio.closeMaster();
+                        zoneManager.closeMasterValve();
                         await db.createAlert('critical', 'Shutdown', 'Server shutdown triggered via OLED button.');
                         console.log('[OLED] Shutdown requested');
                         if (process.platform === 'linux' && (process.arch === 'arm' || process.arch === 'arm64')) {
@@ -378,6 +380,7 @@ async function main() {
     console.log();
     // 1. Initialize database
     await initDb();
+    await loadTimezone();
     // 2. Check if setup is complete
     const setupComplete = await db.isSetupComplete();
     if (!setupComplete) {

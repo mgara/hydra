@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import type { Schedule, ScheduleInput, ExecutionLog, Alert, AlertSeverity, SystemConfig, GpioAssignment, GpioPinConfig, SetupInput } from '../types.js';
 export declare function isSetupComplete(): Promise<boolean>;
 export declare function getSystemConfig(): Promise<SystemConfig | null>;
@@ -23,6 +24,8 @@ export declare function getSchedules(zone?: number): Promise<Schedule[]>;
 export declare function getScheduleById(id: number): Promise<Schedule | undefined>;
 export declare function getEnabledSchedules(): Promise<Schedule[]>;
 export declare function createSchedule(input: ScheduleInput): Promise<number>;
+/** Swap the whole schedule set in one transaction. Log history is kept, detached. */
+export declare function replaceSchedules(inputs: ScheduleInput[]): Promise<void>;
 export declare function updateSchedule(id: number, input: Partial<ScheduleInput>): Promise<void>;
 export declare function deleteSchedule(id: number): Promise<void>;
 export declare function createLog(zone: number, trigger: 'scheduled' | 'manual', scheduleId?: number | null): Promise<number>;
@@ -48,6 +51,8 @@ export declare function getRecentRainSkips(): Promise<Array<{
     started_at: string;
     notes: string | null;
 }>>;
+/** Emits 'created' for each new alert, so connected clients hear about it. */
+export declare const alertEvents: EventEmitter<[never]>;
 export declare function createAlert(severity: AlertSeverity, title: string, message: string): Promise<number>;
 export declare function getAlerts(includeDismissed?: boolean): Promise<Alert[]>;
 export declare function dismissAlert(id: number): Promise<void>;
