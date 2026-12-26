@@ -1,10 +1,13 @@
 import { useState, useEffect } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { NavBar, Sidebar } from './NavBar';
 import { Icon } from './Icon';
 import * as api from '@/lib/api';
 import { useTheme, THEMES } from '@/lib/theme';
-import { formatFullDate, formatTime } from '@/lib/locale';
+import { formatFullDate, formatTime, formatDateTime } from '@/lib/locale';
+import { useConnection } from '@/lib/connection';
+import { ErrorBoundary } from './ErrorBoundary';
+import { Notice } from './Notice';
 
 function useClock() {
   const [now, setNow] = useState(new Date());
@@ -25,14 +28,44 @@ function ThemeBackground({ theme }: { theme: string }) {
       style={{ backgroundImage: `url(${themeDef.image})` }}
     >
       {/* Dark overlay for readability */}
-      <div className="absolute inset-0 bg-black/40" />
+      <div className="absolute inset-0 bg-black/65" />
     </div>
+  );
+}
+
+function ConnectionStatus({ dotClass, textClass }: { dotClass: string; textClass: string }) {
+  const { status } = useConnection();
+  const online = status === 'online';
+  return (
+    <>
+      <div className={`${dotClass} rounded-full ${
+        online ? 'bg-primary animate-pulse-glow' : status === 'offline' ? 'bg-critical' : 'bg-on-surface-variant'
+      }`} />
+      <span className={`${textClass} uppercase tracking-widest ${status === 'offline' ? 'text-critical' : 'text-on-surface-variant'}`}>
+        {online ? 'Online' : status === 'offline' ? 'Offline' : 'Connecting'}
+      </span>
+    </>
+  );
+}
+
+function OfflineBanner() {
+  const { status, lastSeen } = useConnection();
+  if (status !== 'offline') return null;
+  return (
+    <Notice className="mb-4" onRetry={() => { api.getSystemStatus().catch(() => {}); }}>
+      <strong className="font-medium">Can’t reach the controller.</strong>{' '}
+      {lastSeen
+        ? `You’re seeing its state from ${formatDateTime(lastSeen)}, and valves may have changed since.`
+        : 'Zone and valve states are unknown.'}
+      {' '}Check that it has power and is on the same network.
+    </Notice>
   );
 }
 
 export function Layout() {
   const now = useClock();
   const { theme } = useTheme();
+  const { pathname } = useLocation();
   const [serverIp, setServerIp] = useState<string | null>(null);
   const [wifiRssi, setWifiRssi] = useState<number | null>(null);
   const [cpuTemp, setCpuTemp] = useState<number | null>(null);
@@ -43,10 +76,10 @@ export function Layout() {
       if (h.wifiRssi != null) setWifiRssi(h.wifiRssi);
     }).catch(() => {});
 
-    // Poll system status for CPU temp
+    // Poll system status for CPU temp; doubles as the connection heartbeat
     const fetchTemp = () => api.getSystemStatus().then(s => setCpuTemp(s.cpuTempC)).catch(() => {});
     fetchTemp();
-    const id = setInterval(fetchTemp, 30000);
+    const id = setInterval(fetchTemp, 10000);
     return () => clearInterval(id);
   }, []);
 
@@ -59,20 +92,22 @@ export function Layout() {
       <Sidebar />
       <div className="lg:pl-64">
         {/* Mobile top bar — sticky */}
-        <header className={`sticky top-0 z-40 flex lg:hidden h-10 items-center justify-between px-4 border-b border-outline-variant/30 ${
+        <header className={`sticky top-0 z-40 flex lg:hidden h-[calc(2.5rem+var(--safe-top))] items-center justify-between safe-x pt-[var(--safe-top)] border-b border-outline-variant/30 ${
           theme === 'none' ? 'bg-surface-container-lowest/90 backdrop-blur-sm' : 'glass'
         }`}>
           <div className="flex items-center gap-3">
-            <span className="text-[0.625rem] text-on-surface-variant font-mono">
+            <span className="text-xs text-on-surface-variant tabular-nums">
               {dateStr}
             </span>
-            <span className="text-[0.625rem] text-primary font-mono font-medium">
+            <span className="text-xs text-primary tabular-nums font-medium">
               {timeStr}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
-            <div className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse-glow" />
-            <span className="text-[0.625rem] uppercase text-on-surface-variant tracking-widest">Online</span>
+            <div className="mr-3 hidden items-center gap-4 sm:flex short:flex">
+              <DeviceInfo ip={serverIp} cpuTemp={cpuTemp} />
+            </div>
+            <ConnectionStatus dotClass="h-1.5 w-1.5" textClass="text-label-sm" />
           </div>
         </header>
 
@@ -82,16 +117,16 @@ export function Layout() {
         }`}>
           <div className="flex items-center gap-4">
             <Icon name="calendar_today" size={16} className="text-on-surface-variant" />
-            <span className="text-label-sm text-on-surface-variant tracking-wider font-mono">
+            <span className="text-xs text-on-surface-variant tabular-nums">
               {dateStr}
             </span>
-            <span className="text-label-sm text-primary font-mono font-medium tracking-wider">
+            <span className="text-xs text-primary tabular-nums font-medium">
               {timeStr}
             </span>
           </div>
           <div className="flex items-center gap-5">
             {cpuTemp != null && (
-              <span className={`flex items-center gap-1.5 text-label-sm tracking-wider font-mono ${
+              <span className={`flex items-center gap-1.5 text-xs tabular-nums ${
                 cpuTemp > 70 ? 'text-critical' : cpuTemp > 55 ? 'text-secondary' : 'text-on-surface-variant'
               }`}>
                 <Icon name="thermostat" size={14} />
@@ -99,13 +134,13 @@ export function Layout() {
               </span>
             )}
             {serverIp && (
-              <span className="flex items-center gap-2 text-label-sm text-on-surface-variant tracking-wider font-mono">
+              <span className="flex items-center gap-2 text-xs text-on-surface-variant tabular-nums">
                 <Icon name="lan" size={14} className="text-on-surface-variant" />
                 {serverIp}
               </span>
             )}
             {wifiRssi != null && (
-              <span className={`flex items-center gap-2 text-label-sm tracking-wider font-mono ${
+              <span className={`flex items-center gap-2 text-xs tabular-nums ${
                 wifiRssi >= -50 ? 'text-primary' : wifiRssi >= -70 ? 'text-on-surface-variant' : 'text-critical'
               }`}>
                 <Icon name="wifi" size={14} />
@@ -113,40 +148,50 @@ export function Layout() {
               </span>
             )}
             <div className="flex items-center gap-2">
-              <div className="h-2 w-2 rounded-full bg-primary animate-pulse-glow" />
-              <span className="text-label-sm uppercase text-on-surface-variant tracking-widest">
-                Online
-              </span>
+              <ConnectionStatus dotClass="h-2 w-2" textClass="text-label-sm" />
             </div>
           </div>
         </header>
 
         {/* Main content */}
-        <main className="px-4 pt-4 pb-40 lg:px-8 lg:pt-6 lg:pb-8">
-          <Outlet />
+        <main className="safe-x pt-4 pb-[calc(var(--bottom-bar)+2rem)] lg:pt-6">
+          <OfflineBanner />
+          <ErrorBoundary key={pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
       </div>
 
-      {/* Mobile bottom info strip — above nav bar */}
-      <div className={`fixed bottom-[68px] left-0 right-0 z-40 flex items-center justify-center gap-4 px-4 py-1.5 border-t border-outline-variant/20 lg:hidden ${
-        theme === 'none' ? 'bg-surface-container-lowest/90 backdrop-blur-sm' : 'glass'
-      }`}>
-        {serverIp && (
-          <span className="flex items-center gap-1 text-[0.625rem] text-on-surface-variant font-mono">
-            <Icon name="lan" size={11} className="text-on-surface-variant/60" />
-            {serverIp}
-          </span>
-        )}
-        {cpuTemp != null && (
-          <span className={`flex items-center gap-1 text-[0.625rem] font-mono ${
-            cpuTemp > 70 ? 'text-critical' : cpuTemp > 55 ? 'text-secondary' : 'text-on-surface-variant'
-          }`}>
-            <Icon name="thermostat" size={11} />
-            {cpuTemp.toFixed(0)}°C
-          </span>
-        )}
+      {/* Phone and tablet navigation, with the info strip above it on phones */}
+      <div className="fixed inset-x-0 bottom-0 z-50 lg:hidden">
+        <div className={`flex items-center justify-center gap-4 px-4 py-1.5 border-t border-outline-variant/20 sm:hidden short:hidden ${
+          theme === 'none' ? 'bg-surface-container-lowest/90 backdrop-blur-sm' : 'glass'
+        }`}>
+          <DeviceInfo ip={serverIp} cpuTemp={cpuTemp} />
+        </div>
+        <NavBar />
       </div>
-      <NavBar />
     </div>
+  );
+}
+
+function DeviceInfo({ ip, cpuTemp }: { ip: string | null; cpuTemp: number | null }) {
+  return (
+    <>
+      {ip && (
+        <span className="flex items-center gap-1 text-xs text-on-surface-variant tabular-nums">
+          <Icon name="lan" size={11} className="text-on-surface-muted" />
+          {ip}
+        </span>
+      )}
+      {cpuTemp != null && (
+        <span className={`flex items-center gap-1 text-xs tabular-nums ${
+          cpuTemp > 70 ? 'text-critical' : cpuTemp > 55 ? 'text-secondary' : 'text-on-surface-variant'
+        }`}>
+          <Icon name="thermostat" size={11} />
+          {cpuTemp.toFixed(0)}°C
+        </span>
+      )}
+    </>
   );
 }

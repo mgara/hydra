@@ -1,16 +1,20 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, useId } from 'react';
 import * as api from '@/lib/api';
 import { useApi } from '@/hooks/useApi';
 import { Card } from '@/components/Card';
 import { Icon } from '@/components/Icon';
-import { formatDate } from '@/lib/locale';
+import { ActionNotice, Notice } from '@/components/Notice';
+import { Switch } from '@/components/Switch';
+import { useAction } from '@/hooks/useAction';
+import { formatCalendarDate, formatClock, todayIso } from '@/lib/locale';
 import { StatusChip } from '@/components/StatusChip';
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const DAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 export function Schedules() {
-  const { data: schedules, refetch } = useApi(() => api.getSchedules());
+  const { data: schedules, error, refetch } = useApi(() => api.getSchedules());
   const { data: zones } = useApi(() => api.getZones());
   const { data: profiles } = useApi(() => api.getZoneProfiles());
   const { data: weather } = useApi(() => api.getWeather());
@@ -21,22 +25,25 @@ export function Schedules() {
   // Scroll to form when editing starts
   useEffect(() => {
     if ((showForm || editing) && formRef.current) {
-      formRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      formRef.current.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
     }
   }, [showForm, editing]);
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex items-end justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-headline text-display-sm text-on-surface">Schedules</h1>
-          <p className="mt-1 text-sm text-on-surface-variant">
-            {schedules?.length ?? 0} schedule{schedules?.length !== 1 ? 's' : ''} configured
+          <p className="mt-1 text-sm text-on-surface">
+            {schedules
+              ? `${schedules.length} schedule${schedules.length !== 1 ? 's' : ''} configured`
+              : error ? 'Schedules unknown' : 'Loading schedules…'}
           </p>
         </div>
         <button
           onClick={() => { setEditing(null); setShowForm(!showForm); }}
-          className="flex items-center gap-2 rounded-xl bg-primary/10 px-4 py-2.5 text-sm text-primary hover:bg-primary/20 transition-colors"
+          className="tap flex shrink-0 items-center gap-2 rounded-xl bg-primary/10 px-4 py-2.5 text-sm text-primary hover:bg-primary/20 transition-colors"
         >
           <Icon name="add" size={18} />
           New Schedule
@@ -44,7 +51,7 @@ export function Schedules() {
       </div>
 
       {(showForm || editing) && (
-        <div ref={formRef} key={editing?.id ?? 'new'}>
+        <div ref={formRef} className="scroll-mt-[calc(3.5rem+var(--safe-top))] lg:scroll-mt-4" key={editing?.id ?? 'new'}>
         <ScheduleForm
           zones={zones ?? []}
           initial={editing}
@@ -61,6 +68,12 @@ export function Schedules() {
           onCancel={() => { setShowForm(false); setEditing(null); }}
         />
         </div>
+      )}
+
+      {error && (
+        <Notice onRetry={() => { void refetch(); }}>
+          Couldn’t load your schedules{schedules ? ', so these may be out of date' : ''}. {error}
+        </Notice>
       )}
 
       {/* Schedule list */}
@@ -92,26 +105,34 @@ function ScheduleRow({ schedule, profile, refetch, onEdit, sunrise, sunset }: { 
   const { data: smartData } = useApi(() => hasSmart ? api.getSmartDuration(schedule.zone) : Promise.resolve(null), [hasSmart, schedule.zone]);
   const activeDays = schedule.days.split(',');
 
+  const action = useAction(refetch);
+  const { run } = action;
+
   const handleToggle = useCallback(async () => {
-    await api.updateSchedule(schedule.id, { enabled: !schedule.enabled });
-    refetch();
-  }, [schedule, refetch]);
+    await run('toggle', `Couldn’t turn “${schedule.name}” ${schedule.enabled ? 'off' : 'on'}.`, () =>
+      api.updateSchedule(schedule.id, { enabled: !schedule.enabled }));
+  }, [run, schedule]);
 
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const handleDelete = useCallback(async () => {
     if (!confirmDelete) {
       setConfirmDelete(true);
-      // Auto-dismiss after 3 seconds
-      setTimeout(() => setConfirmDelete(false), 3000);
       return;
     }
-    await api.deleteSchedule(schedule.id);
-    refetch();
-  }, [schedule.id, refetch, confirmDelete]);
+    setConfirmDelete(false);
+    await run('delete', `Couldn’t delete “${schedule.name}”.`, () => api.deleteSchedule(schedule.id));
+  }, [run, schedule.id, schedule.name, confirmDelete]);
+
+  // Auto-dismiss the delete confirmation
+  useEffect(() => {
+    if (!confirmDelete) return;
+    const id = setTimeout(() => setConfirmDelete(false), 5000);
+    return () => clearTimeout(id);
+  }, [confirmDelete]);
 
   return (
-    <Card accent={schedule.expiresAt ? 'amber' : schedule.enabled ? 'cyan' : 'none'} className={`p-4 ${!schedule.enabled ? 'opacity-50' : ''}`}>
+    <Card accent={!schedule.enabled ? 'none' : schedule.expiresAt ? 'amber' : 'cyan'} className="p-4">
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
@@ -135,13 +156,13 @@ function ScheduleRow({ schedule, profile, refetch, onEdit, sunrise, sunset }: { 
               </span>
             )}
           </div>
-          <h3 className="font-headline text-headline-sm text-on-surface">{schedule.name}</h3>
+          <h2 className={`break-words font-headline text-headline-sm ${schedule.enabled ? 'text-on-surface' : 'text-on-surface-muted'}`}>{schedule.name}</h2>
           <div className="mt-2 flex items-center gap-4">
             <div className="flex items-center gap-1.5">
               <Icon name={schedule.startMode === 'fixed' ? 'schedule' : schedule.startMode === 'sunrise' ? 'wb_twilight' : 'nights_stay'} className="text-on-surface-variant" size={16} />
               <span className="text-sm text-primary-light">
                 {schedule.startMode === 'fixed'
-                  ? schedule.startTime
+                  ? formatClock(schedule.startTime)
                   : (() => {
                       const base = schedule.startMode === 'sunrise' ? sunrise : sunset;
                       const offsetLabel = `${Math.abs(schedule.startOffset)} min ${schedule.startOffset <= 0 ? 'before' : 'after'} ${schedule.startMode}`;
@@ -150,7 +171,7 @@ function ScheduleRow({ schedule, profile, refetch, onEdit, sunrise, sunset }: { 
                         let total = (h ?? 0) * 60 + (m ?? 0) + schedule.startOffset;
                         total = Math.max(0, Math.min(23 * 60 + 59, total));
                         const computed = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-                        return <>{offsetLabel} <span className="text-on-surface-variant text-xs">({computed})</span></>;
+                        return <>{offsetLabel} <span className="text-on-surface-variant text-xs">({formatClock(computed)})</span></>;
                       }
                       return offsetLabel;
                     })()}
@@ -159,7 +180,7 @@ function ScheduleRow({ schedule, profile, refetch, onEdit, sunrise, sunset }: { 
             <div className="flex items-center gap-1.5">
               <Icon name="timer" className="text-on-surface-variant" size={16} />
               {hasSmart && smartData ? (
-                <span className="text-sm text-primary">{smartData.minutes} min <span className="text-[0.625rem] text-on-surface-variant">(smart)</span></span>
+                <span className="text-sm text-primary">{smartData.minutes} min <span className="text-xs text-on-surface-variant">(smart)</span></span>
               ) : (
                 <span className="text-sm text-on-surface-variant">{schedule.durationMinutes} min</span>
               )}
@@ -170,20 +191,20 @@ function ScheduleRow({ schedule, profile, refetch, onEdit, sunrise, sunset }: { 
             <div className="mt-2 flex items-center gap-1.5">
               <Icon name="event" className="text-secondary" size={14} />
               <span className="text-xs text-secondary font-medium">
-                Expires {formatDate(schedule.expiresAt)}
+                Expires {formatCalendarDate(schedule.expiresAt)}
               </span>
             </div>
           )}
 
           {/* Day pills */}
-          <div className="mt-3 flex gap-1">
+          <div className="mt-3 flex gap-1" role="img" aria-label={`Runs on ${DAY_NAMES.filter((_, i) => activeDays.includes(DAYS[i]!)).join(', ')}`}>
             {DAYS.map((day, i) => (
               <span
                 key={day}
-                className={`flex h-7 w-7 items-center justify-center rounded-full text-label-sm ${
+                className={`flex h-7 w-7 items-center justify-center rounded-full text-xs ${
                   activeDays.includes(day)
                     ? 'bg-primary/20 text-primary'
-                    : 'bg-surface-container-high text-on-surface-variant/40'
+                    : 'bg-surface-container-high text-on-surface-muted'
                 }`}
               >
                 {DAY_LABELS[i]}
@@ -194,8 +215,13 @@ function ScheduleRow({ schedule, profile, refetch, onEdit, sunrise, sunset }: { 
 
         <div className="flex flex-col gap-2">
           <button
+            type="button"
+            role="switch"
+            aria-checked={schedule.enabled}
+            aria-label={`${schedule.name} enabled`}
+            disabled={action.isPending('toggle')}
             onClick={handleToggle}
-            className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
+            className={`flex h-11 w-11 disabled:opacity-50 items-center justify-center rounded-lg transition-colors ${
               schedule.enabled
                 ? 'bg-primary/10 text-primary hover:bg-primary/20'
                 : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-bright'
@@ -204,17 +230,22 @@ function ScheduleRow({ schedule, profile, refetch, onEdit, sunrise, sunset }: { 
             <Icon name={schedule.enabled ? 'toggle_on' : 'toggle_off'} size={20} />
           </button>
           <button
+            type="button"
+            aria-label={`Edit ${schedule.name}`}
             onClick={onEdit}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-on-surface-variant hover:bg-primary/10 hover:text-primary transition-colors"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-on-surface-variant hover:bg-primary/10 hover:text-primary transition-colors"
           >
             <Icon name="edit" size={18} />
           </button>
           <button
+            type="button"
+            aria-label={confirmDelete ? `Confirm: delete ${schedule.name}` : `Delete ${schedule.name}`}
+            disabled={action.isPending('delete')}
             onClick={handleDelete}
-            className={`flex items-center justify-center rounded-lg transition-colors ${
+            className={`flex disabled:opacity-50 items-center justify-center rounded-lg transition-colors ${
               confirmDelete
-                ? 'h-9 px-2 bg-critical/15 text-critical gap-1'
-                : 'h-9 w-9 text-on-surface-variant hover:bg-critical/10 hover:text-critical'
+                ? 'h-11 px-2 bg-critical/15 text-critical gap-1'
+                : 'h-11 w-11 text-on-surface-variant hover:bg-critical/10 hover:text-critical'
             }`}
           >
             <Icon name="delete" size={18} />
@@ -222,24 +253,13 @@ function ScheduleRow({ schedule, profile, refetch, onEdit, sunrise, sunset }: { 
           </button>
         </div>
       </div>
+      <ActionNotice action={action} className="mt-3" />
     </Card>
   );
 }
 
-function Toggle({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
-  return (
-    <button
-      onClick={() => onChange(!checked)}
-      disabled={disabled}
-      className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-40 disabled:cursor-not-allowed"
-      style={{ backgroundColor: checked ? 'var(--color-primary, #00D1FF)' : 'var(--color-outline-variant, #444)' }}
-    >
-      <span
-        className="pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transform transition-transform"
-        style={{ transform: checked ? 'translateX(1.25rem)' : 'translateX(0)' }}
-      />
-    </button>
-  );
+function FieldError({ id, message }: { id: string; message?: string }) {
+  return message ? <p id={id} role="alert" className="mt-1.5 text-sm text-critical">{message}</p> : null;
 }
 
 function ScheduleForm({
@@ -250,10 +270,14 @@ function ScheduleForm({
 }: {
   zones: api.ZoneState[];
   initial: api.Schedule | null;
-  onSave: (input: api.ScheduleInput) => void;
+  onSave: (input: api.ScheduleInput) => Promise<void>;
   onCancel: () => void;
 }) {
   const isEdit = !!initial;
+  const id = useId();
+  const action = useAction();
+  const saving = action.isPending('save');
+  const [errors, setErrors] = useState<{ duration?: string; days?: string; expiry?: string }>({});
   const [zone, setZone] = useState(initial?.zone ?? zones[0]?.zone ?? 1);
   const { data: profiles } = useApi(() => api.getZoneProfiles());
   const [name, setName] = useState(initial?.name ?? '');
@@ -271,7 +295,7 @@ function ScheduleForm({
   );
   const [expiryWeeks, setExpiryWeeks] = useState(4);
   const [expiryDate, setExpiryDate] = useState(
-    initial?.expiresAt ? initial.expiresAt.slice(0, 10) : ''
+    initial?.expiresAt ?? ''
   );
 
   // For smart schedules, fetch the real-time calculated duration
@@ -289,10 +313,25 @@ function ScheduleForm({
   };
 
   const handleSubmit = () => {
-    if (selectedDays.length === 0) return;
-    onSave({
+    const found: typeof errors = {};
+    if (!isSmart && !(Number.isInteger(duration) && duration >= 1 && duration <= 120)) {
+      found.duration = 'Enter a whole number of minutes from 1 to 120.';
+    }
+    if (selectedDays.length === 0) found.days = 'Choose at least one day.';
+    if (expiryMode === 'date' && !expiryDate) found.expiry = 'Choose the date this schedule should end.';
+    if (expiryMode === 'weeks' && !(Number.isInteger(expiryWeeks) && expiryWeeks >= 1 && expiryWeeks <= 52)) {
+      found.expiry = 'Enter a whole number of weeks from 1 to 52.';
+    }
+    setErrors(found);
+    const firstInvalid = found.duration ? 'duration' : found.days ? 'days' : found.expiry ? 'expiry' : null;
+    if (firstInvalid) {
+      document.getElementById(`${id}-${firstInvalid}`)?.focus();
+      return;
+    }
+
+    void action.run('save', `Couldn’t save this schedule. Your changes are still here.`, () => onSave({
       zone,
-      name: name || `Zone ${zone} Schedule`,
+      name: name.trim() || `Zone ${zone} Schedule`,
       startTime: startMode === 'fixed' ? startTime : '00:00',
       startMode,
       startOffset: startMode === 'fixed' ? 0 : startOffset,
@@ -302,24 +341,25 @@ function ScheduleForm({
       rainSkip,
       priority,
       ...(expiryMode === 'weeks' ? { expiresInWeeks: expiryWeeks } : {}),
-      ...(expiryMode === 'date' ? { expiresAt: new Date(expiryDate).toISOString() } : {}),
+      ...(expiryMode === 'date' ? { expiresAt: expiryDate } : {}),
       ...(expiryMode === 'never' ? { expiresAt: null } : {}),
-    });
+    }));
   };
 
   return (
-    <Card className="p-6 space-y-4">
-      <h3 className="font-headline text-headline-md text-on-surface">
+    <Card className="p-4 sm:p-6 space-y-4">
+      <h2 className="font-headline text-headline-md text-on-surface">
         {isEdit ? 'Edit Schedule' : 'New Schedule'}
-      </h3>
+      </h2>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <label className="text-label-sm uppercase tracking-widest text-on-surface-variant block mb-1.5">Zone</label>
+          <label className="text-label-sm uppercase text-on-surface-variant block mb-1.5" htmlFor={`${id}-zone`}>Zone</label>
           <select
+            id={`${id}-zone`}
             value={zone}
             onChange={(e) => setZone(Number(e.target.value))}
-            className="w-full rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary/40"
+            className="w-full rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary"
           >
             {zones.map((z) => (
               <option key={z.zone} value={z.zone}>{z.name}</option>
@@ -327,26 +367,30 @@ function ScheduleForm({
           </select>
         </div>
         <div>
-          <label className="text-label-sm uppercase tracking-widest text-on-surface-variant block mb-1.5">Name</label>
+          <label className="text-label-sm uppercase text-on-surface-variant block mb-1.5" htmlFor={`${id}-name`}>Name</label>
           <input
+            id={`${id}-name`}
+            maxLength={60}
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Morning cycle"
-            className="w-full rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface placeholder:text-on-surface-variant/40 border-etched focus:outline-none focus:ring-1 focus:ring-primary/40"
+            className="w-full rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface placeholder:text-on-surface-muted border-etched focus:outline-none focus:ring-1 focus:ring-primary"
           />
         </div>
       </div>
 
       {/* Start time mode selector */}
       <div>
-        <label className="text-label-sm uppercase tracking-widest text-on-surface-variant block mb-2">Start Time</label>
-        <div className="flex gap-2 mb-3">
+        <p id={`${id}-start`} className="text-label-sm uppercase text-on-surface-variant block mb-2">Start Time</p>
+        <div className="mb-3 grid grid-cols-3 gap-2 sm:flex" role="group" aria-labelledby={`${id}-start`}>
           {([['fixed', 'schedule', 'Fixed Time'], ['sunrise', 'wb_twilight', 'Sunrise'], ['sunset', 'nights_stay', 'Sunset']] as const).map(([mode, icon, label]) => (
             <button
               key={mode}
+              type="button"
+              aria-pressed={startMode === mode}
               onClick={() => setStartMode(mode)}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors ${
+              className={`tap flex flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-sm transition-colors sm:flex-row sm:gap-1.5 sm:px-3 ${
                 startMode === mode
                   ? 'bg-primary/20 text-primary font-medium'
                   : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-bright'
@@ -361,9 +405,10 @@ function ScheduleForm({
         {startMode === 'fixed' ? (
           <input
             type="time"
+            aria-labelledby={`${id}-start`}
             value={startTime}
             onChange={(e) => setStartTime(e.target.value)}
-            className="w-full rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary/40"
+            className="w-full rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary"
           />
         ) : (
           <div className="flex items-center gap-3">
@@ -372,20 +417,22 @@ function ScheduleForm({
               min={0}
               max={120}
               value={Math.abs(startOffset)}
+              aria-label={`Minutes from ${startMode}`}
               onChange={(e) => {
                 const val = Math.min(120, Math.max(0, Number(e.target.value)));
                 setStartOffset(startOffset <= 0 ? -val : val);
               }}
-              className="w-20 rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary/40"
+              className="w-20 rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary"
             />
             <span className="text-sm text-on-surface-variant">minutes</span>
             <select
               value={startOffset <= 0 ? 'before' : 'after'}
+              aria-label={`Before or after ${startMode}`}
               onChange={(e) => {
                 const abs = Math.abs(startOffset);
                 setStartOffset(e.target.value === 'before' ? -abs : abs);
               }}
-              className="rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary/40"
+              className="rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary"
             >
               <option value="before">before</option>
               <option value="after">after</option>
@@ -395,9 +442,9 @@ function ScheduleForm({
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <label className="text-label-sm uppercase tracking-widest text-on-surface-variant block mb-1.5">
+          <label className="text-label-sm uppercase text-on-surface-variant block mb-1.5" htmlFor={`${id}-duration`}>
             Duration (min)
             {isSmart && smartData && (
               <span className="normal-case tracking-normal ml-1 text-primary font-normal">— smart: {smartData.minutes} min</span>
@@ -407,64 +454,84 @@ function ScheduleForm({
             <div className="w-full rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm border-etched flex items-center gap-2">
               <Icon name="auto_awesome" size={16} className="text-primary" />
               <span className="text-primary font-medium">{smartData?.minutes ?? '...'} min</span>
-              <span className="text-xs text-on-surface-variant">(auto-calculated daily from ET₀)</span>
+              <span className="text-xs text-on-surface-variant">(auto-calculated daily from ET<sub>0</sub>)</span>
             </div>
           ) : (
             <input
               type="number"
               min={1}
               max={120}
-              value={duration}
+              id={`${id}-duration`}
+              value={duration || ''}
               onChange={(e) => setDuration(Number(e.target.value))}
-              className="w-full rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary/40"
+              aria-invalid={!!errors.duration}
+              aria-describedby={errors.duration ? `${id}-duration-error` : undefined}
+              className="w-full rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary"
             />
           )}
+          <FieldError id={`${id}-duration-error`} message={errors.duration} />
         </div>
       </div>
 
       <div>
-        <label className="text-label-sm uppercase tracking-widest text-on-surface-variant block mb-2">Days</label>
-        <div className="flex gap-2">
+        <p id={`${id}-days-label`} className="text-label-sm uppercase text-on-surface-variant block mb-2">Days</p>
+        <div
+          id={`${id}-days`}
+          tabIndex={-1}
+          role="group"
+          aria-labelledby={`${id}-days-label`}
+          aria-describedby={errors.days ? `${id}-days-error` : undefined}
+          className="grid max-w-[22rem] grid-cols-7 rounded-lg"
+        >
           {DAYS.map((day, i) => (
             <button
               key={day}
+              type="button"
+              aria-pressed={selectedDays.includes(day)}
+              aria-label={DAY_NAMES[i]}
               onClick={() => toggleDay(day)}
-              className={`flex h-9 w-9 items-center justify-center rounded-full text-sm transition-colors ${
+              className="group flex min-h-11 items-center justify-center rounded-full"
+            >
+              {/* The button fills its cell so neighbouring days have no dead gaps. */}
+              <span className={`flex aspect-square w-[calc(100%-4px)] max-w-10 items-center justify-center rounded-full text-sm transition-colors ${
                 selectedDays.includes(day)
                   ? 'bg-primary text-on-primary font-medium'
-                  : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-bright'
-              }`}
-            >
-              {DAY_LABELS[i]}
+                  : 'bg-surface-container-high text-on-surface-variant group-hover:bg-surface-bright'
+              }`}>
+                {DAY_LABELS[i]}
+              </span>
             </button>
           ))}
         </div>
+        <FieldError id={`${id}-days-error`} message={errors.days} />
       </div>
 
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-4">
           <div>
             <p className="text-sm text-on-surface">Skip when rain is forecasted</p>
             <p className="text-xs text-on-surface-variant">Automatically skip this schedule if rain is expected</p>
           </div>
-          <Toggle checked={rainSkip} onChange={setRainSkip} />
+          <Switch label="Skip when rain is forecasted" checked={rainSkip} onChange={setRainSkip} />
         </div>
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-4">
           <div>
             <p className="text-sm text-on-surface">Priority</p>
             <p className="text-xs text-on-surface-variant">Run even when rain skip or moisture delay is active</p>
           </div>
-          <Toggle checked={priority} onChange={setPriority} />
+          <Switch label="Priority" checked={priority} onChange={setPriority} />
         </div>
         {/* Expiry */}
         <div>
-          <p className="text-sm text-on-surface mb-1">Schedule expires</p>
-          <div className="flex items-center gap-2 flex-wrap">
+          <p id={`${id}-expires`} className="text-sm text-on-surface mb-1">Schedule expires</p>
+          <div role="group" aria-labelledby={`${id}-expires`} className="flex items-center gap-2 flex-wrap">
             {(['never', 'weeks', 'date'] as const).map((mode) => (
               <button
                 key={mode}
+                type="button"
+                aria-pressed={expiryMode === mode}
                 onClick={() => setExpiryMode(mode)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`tap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                   expiryMode === mode
                     ? 'bg-primary text-on-primary'
                     : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-bright'
@@ -480,9 +547,13 @@ function ScheduleForm({
                 type="number"
                 min={1}
                 max={52}
-                value={expiryWeeks}
+                id={`${id}-expiry`}
+                aria-label="Weeks until this schedule expires"
+                aria-invalid={!!errors.expiry}
+                aria-describedby={errors.expiry ? `${id}-expiry-error` : undefined}
+                value={expiryWeeks || ''}
                 onChange={(e) => setExpiryWeeks(Number(e.target.value))}
-                className="w-20 rounded-lg bg-surface-container-lowest px-3 py-2 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary/40"
+                className="w-20 rounded-lg bg-surface-container-lowest px-3 py-2 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary"
               />
               <span className="text-sm text-on-surface-variant">weeks from now</span>
             </div>
@@ -491,13 +562,19 @@ function ScheduleForm({
             <div className="mt-2">
               <input
                 type="date"
+                id={`${id}-expiry`}
+                aria-label="Expiry date"
+                aria-invalid={!!errors.expiry}
+                aria-describedby={`${id}-expiry-hint${errors.expiry ? ` ${id}-expiry-error` : ''}`}
                 value={expiryDate}
                 onChange={(e) => setExpiryDate(e.target.value)}
-                min={new Date().toISOString().slice(0, 10)}
-                className="rounded-lg bg-surface-container-lowest px-3 py-2 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary/40"
+                min={todayIso()}
+                className="rounded-lg bg-surface-container-lowest px-3 py-2 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary"
               />
+              <p id={`${id}-expiry-hint`} className="mt-2 text-xs text-on-surface-variant">The schedule still runs on this day.</p>
             </div>
           )}
+          <FieldError id={`${id}-expiry-error`} message={errors.expiry} />
         </div>
 
         {(() => {
@@ -506,7 +583,7 @@ function ScheduleForm({
           return (
             <div className="flex items-center justify-between rounded-lg bg-surface-container-low border border-outline-variant/10 px-3 py-2.5">
               <div className="flex items-center gap-2">
-                <Icon name="auto_awesome" size={16} className={hasSmart ? 'text-primary' : 'text-on-surface-variant/40'} />
+                <Icon name="auto_awesome" size={16} className={hasSmart ? 'text-primary' : 'text-on-surface-muted'} />
                 <div>
                   <p className="text-sm text-on-surface">Smart Duration</p>
                   <p className="text-xs text-on-surface-variant">
@@ -526,18 +603,24 @@ function ScheduleForm({
         })()}
       </div>
 
+      <ActionNotice action={action} />
+
       <div className="flex justify-end gap-3 pt-2">
         <button
+          type="button"
           onClick={onCancel}
-          className="rounded-xl px-4 py-2.5 text-sm text-on-surface-variant hover:bg-surface-container-high transition-colors"
+          disabled={saving}
+          className="min-h-11 disabled:opacity-50 rounded-xl px-4 py-2.5 text-sm text-on-surface-variant hover:bg-surface-container-high transition-colors"
         >
           Cancel
         </button>
         <button
+          type="button"
           onClick={handleSubmit}
-          className="rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:shadow-glow transition-all"
+          disabled={saving}
+          className="min-h-11 disabled:opacity-50 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:shadow-glow transition-all"
         >
-          {isEdit ? 'Save Changes' : 'Create Schedule'}
+          {saving ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Schedule'}
         </button>
       </div>
     </Card>

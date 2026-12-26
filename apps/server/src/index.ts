@@ -5,6 +5,7 @@ import { createGpioController } from './gpio/controller.js';
 import type { GpioController } from './gpio/controller.js';
 import { ZoneManager } from './zones/manager.js';
 import { FlowMonitor } from './flow/monitor.js';
+import { loadTimezone } from './lib/timezone.js';
 import { Scheduler } from './scheduler/cron.js';
 import { createServer, createSetupServer } from './api/server.js';
 import type { DisplayManager } from './oled/index.js';
@@ -180,7 +181,7 @@ async function startOperationalMode(): Promise<void> {
         switch (action) {
           case 'stop-all':
             zoneManager!.stopAll();
-            gpio!.closeMaster();
+            zoneManager!.closeMasterValve();
             await db.createAlert('info', 'Stop All', 'All zones stopped via OLED button.');
             console.log('[OLED] Stop all zones executed');
             break;
@@ -191,7 +192,7 @@ async function startOperationalMode(): Promise<void> {
             break;
           case 'shutdown':
             zoneManager!.stopAll();
-            gpio!.closeMaster();
+            zoneManager!.closeMasterValve();
             await db.createAlert('critical', 'Shutdown', 'Server shutdown triggered via OLED button.');
             console.log('[OLED] Shutdown requested');
             if (process.platform === 'linux' && (process.arch === 'arm' || process.arch === 'arm64')) {
@@ -386,6 +387,7 @@ async function main() {
 
   // 1. Initialize database
   await initDb();
+  await loadTimezone();
 
   // 2. Check if setup is complete
   const setupComplete = await db.isSetupComplete();

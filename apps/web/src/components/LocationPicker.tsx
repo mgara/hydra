@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { updateSettings, detectHardinessZone } from '@/lib/api';
+import { updateSettings, detectHardinessZone, errorMessage } from '@/lib/api';
 import { Icon } from './Icon';
 
 interface GeoResult {
@@ -40,19 +40,20 @@ export function LocationPicker({ currentName, currentLat, currentLon, onUpdate }
   }, []);
 
   const searchCity = useCallback((q: string) => {
-    if (q.length < 2) { setResults([]); return; }
     clearTimeout(debounceRef.current);
+    if (q.length < 2) { setResults([]); return; }
     debounceRef.current = setTimeout(async () => {
       setSearching(true);
       setError(null);
       try {
         const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=en`;
-        const res = await fetch(url);
+        const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+        if (!res.ok) throw new Error(res.statusText);
         const data = await res.json();
         setResults(data.results ?? []);
         setShowResults(true);
       } catch {
-        setError('Search failed');
+        setError('City search needs an internet connection. Check it and try again.');
       } finally {
         setSearching(false);
       }
@@ -61,11 +62,17 @@ export function LocationPicker({ currentName, currentLat, currentLon, onUpdate }
 
   const selectLocation = async (r: GeoResult) => {
     const name = r.admin1 ? `${r.name}, ${r.admin1}, ${r.country}` : `${r.name}, ${r.country}`;
-    await updateSettings({
-      weather_lat: String(r.latitude),
-      weather_lon: String(r.longitude),
-      weather_location_name: name,
-    });
+    setError(null);
+    try {
+      await updateSettings({
+        weather_lat: String(r.latitude),
+        weather_lon: String(r.longitude),
+        weather_location_name: name,
+      });
+    } catch (e) {
+      setError(`Couldn’t save the location. ${errorMessage(e)}`);
+      return;
+    }
     setQuery('');
     setResults([]);
     setShowResults(false);
@@ -88,7 +95,7 @@ export function LocationPicker({ currentName, currentLat, currentLon, onUpdate }
         let name = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
         try {
           const revUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m&timezone=auto`;
-          const revRes = await fetch(revUrl);
+          const revRes = await fetch(revUrl, { signal: AbortSignal.timeout(10_000) });
           const revData = await revRes.json();
           if (revData.timezone) {
             // Extract city-ish name from timezone like "America/Los_Angeles"
@@ -97,12 +104,18 @@ export function LocationPicker({ currentName, currentLat, currentLon, onUpdate }
           }
         } catch { /* keep coordinate name */ }
 
-        await updateSettings({
-          weather_lat: String(latitude),
-          weather_lon: String(longitude),
-          weather_location_name: name,
-        });
-        setLocating(false);
+        try {
+          await updateSettings({
+            weather_lat: String(latitude),
+            weather_lon: String(longitude),
+            weather_location_name: name,
+          });
+        } catch (e) {
+          setError(`Couldn’t save the location. ${errorMessage(e)}`);
+          return;
+        } finally {
+          setLocating(false);
+        }
         // Auto-detect hardiness zone after location change
         detectHardinessZone().catch(() => {});
         onUpdate();
@@ -130,11 +143,11 @@ export function LocationPicker({ currentName, currentLat, currentLon, onUpdate }
       <div className="flex items-center gap-3 p-3 rounded-lg bg-surface-container-lowest border border-outline-variant/10">
         <Icon name="location_on" className="text-primary shrink-0" size={20} />
         <div className="flex-1 min-w-0">
-          <span className="text-label-sm uppercase tracking-widest text-on-surface-variant block">Current Location</span>
-          <span className="font-headline text-headline-sm text-on-surface truncate block">
+          <span className="text-label-sm uppercase text-on-surface-variant block">Current Location</span>
+          <span className="font-headline text-headline-sm text-on-surface break-words block">
             {currentName || `${currentLat}, ${currentLon}`}
           </span>
-          <span className="text-[0.625rem] text-outline font-mono">{currentLat}, {currentLon}</span>
+          <span className="text-xs text-on-surface-muted tabular-nums">{currentLat}, {currentLon}</span>
         </div>
       </div>
 
@@ -143,10 +156,10 @@ export function LocationPicker({ currentName, currentLat, currentLon, onUpdate }
         <button
           onClick={useMyLocation}
           disabled={locating}
-          className="flex items-center gap-2 rounded-lg bg-primary/10 px-4 py-2.5 text-sm text-primary hover:bg-primary/20 transition-colors disabled:opacity-50"
+          className="tap flex items-center gap-2 rounded-lg bg-primary/10 px-4 py-2.5 text-sm text-primary hover:bg-primary/20 transition-colors disabled:opacity-50"
         >
           <Icon name={locating ? 'sync' : 'my_location'} size={18} className={locating ? 'animate-spin' : ''} />
-          {locating ? 'Locating...' : 'Use My Location'}
+          {locating ? 'Locating…' : 'Use My Location'}
         </button>
       </div>
 
@@ -159,8 +172,9 @@ export function LocationPicker({ currentName, currentLat, currentLon, onUpdate }
             value={query}
             onChange={(e) => { setQuery(e.target.value); searchCity(e.target.value); }}
             onFocus={() => { if (results.length > 0) setShowResults(true); }}
-            placeholder="Search city..."
-            className="w-full rounded-lg bg-surface-container-lowest pl-10 pr-3 py-2.5 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary/40 placeholder:text-outline"
+            placeholder="Search city…"
+            aria-label="Search for a city"
+            className="w-full rounded-lg bg-surface-container-lowest pl-10 pr-3 py-2.5 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary placeholder:text-on-surface-muted"
           />
           {searching && (
             <Icon name="sync" size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant animate-spin" />
@@ -179,7 +193,7 @@ export function LocationPicker({ currentName, currentLat, currentLon, onUpdate }
                 <Icon name="location_on" size={16} className="text-on-surface-variant shrink-0" />
                 <div className="min-w-0">
                   <span className="text-sm text-on-surface font-medium block truncate">{r.name}</span>
-                  <span className="text-[0.625rem] text-on-surface-variant">
+                  <span className="text-xs text-on-surface-variant">
                     {[r.admin1, r.country].filter(Boolean).join(', ')} — {r.latitude.toFixed(2)}, {r.longitude.toFixed(2)}
                   </span>
                 </div>
@@ -196,7 +210,7 @@ export function LocationPicker({ currentName, currentLat, currentLon, onUpdate }
       </div>
 
       {error && (
-        <p className="text-sm text-error flex items-center gap-1.5">
+        <p role="alert" className="text-sm text-critical flex items-center gap-1.5">
           <Icon name="error" size={16} />
           {error}
         </p>

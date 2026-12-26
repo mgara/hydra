@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZoneManager } from '../../zones/manager.js';
 import type { GpioController } from '../../gpio/controller.js';
 import { IS_PRODUCTION } from '../../config.js';
+import { applyTimezone, getTimezone, isValidTimezone } from '../../lib/timezone.js';
 import * as db from '../../db/queries.js';
 import { getMatterStatus } from '../../matter/status.js';
 import type { SystemStatus } from '../../types.js';
@@ -29,6 +30,7 @@ export function registerSystemRoutes(
       rainDelayActive: rainDelay.active,
       rainDelayUntil: rainDelay.until,
       activeZones: zoneManager.getRunningZones().length,
+      timezone: getTimezone(),
     };
   });
 
@@ -42,8 +44,14 @@ export function registerSystemRoutes(
     if (!req.body || typeof req.body !== 'object') {
       return reply.status(400).send({ error: 'Request body is required' });
     }
+    const { timezone } = req.body;
+    if (timezone !== undefined && !isValidTimezone(timezone)) {
+      return reply.status(400).send({ error: 'timezone must be an IANA name such as "America/Toronto"' });
+    }
     const updates: [string, string][] = Object.entries(req.body);
-    return await db.setSettingsAndReadAll(updates);
+    const settings = await db.setSettingsAndReadAll(updates);
+    if (timezone !== undefined) applyTimezone(timezone);
+    return settings;
   });
 
   // GET /api/system/alerts — active alerts
@@ -66,11 +74,12 @@ export function registerSystemRoutes(
   // POST /api/system/master-valve — toggle master valve
   app.post<{ Body: { state: 'open' | 'closed' } }>('/api/system/master-valve', async (req, reply) => {
     if (req.body.state === 'open') {
-      gpio.openMaster();
+      zoneManager.openMasterValve();
       return { masterValve: 'open' };
     } else if (req.body.state === 'closed') {
-      zoneManager.stopAll(); // close all zones first
-      gpio.closeMaster();
+      const stopping = zoneManager.stopAll(); // close all zones first
+      zoneManager.closeMasterValve();
+      await stopping;
       return { masterValve: 'closed' };
     }
     return reply.status(400).send({ error: 'state must be "open" or "closed"' });
@@ -100,8 +109,9 @@ export function registerSystemRoutes(
 
   // POST /api/system/force-shutdown — emergency kill all
   app.post('/api/system/force-shutdown', async () => {
-    zoneManager.stopAll();
-    gpio.closeMaster();
+    const stopping = zoneManager.stopAll();
+    zoneManager.closeMasterValve();
+    await stopping;
     await db.createAlert('critical', 'Force Shutdown',
       'All zones stopped and master valve closed via force shutdown.');
     return { success: true, message: 'All zones stopped, master valve closed' };

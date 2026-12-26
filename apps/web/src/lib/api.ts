@@ -1,24 +1,55 @@
+import { reportFailure, reportSuccess } from './connection';
+
 const BASE = '/api';
+
+const TIMEOUT_MS = 10_000;
 
 async function request<T>(path: string, opts?: RequestInit): Promise<T> {
   const headers: Record<string, string> = {};
   if (opts?.body) headers['Content-Type'] = 'application/json';
 
-  const res = await fetch(`${BASE}${path}`, {
-    headers,
-    ...opts,
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new ApiError(res.status, body.error ?? res.statusText);
+  const startedAt = Date.now();
+  let res: Response;
+  let body: unknown;
+  try {
+    res = await fetch(`${BASE}${path}`, { headers, signal: AbortSignal.timeout(TIMEOUT_MS), ...opts });
+    const isJson = res.headers.get('content-type')?.includes('application/json');
+    body = isJson ? await res.json() : undefined;
+  } catch (e) {
+    reportFailure(startedAt);
+    const timedOut = e instanceof DOMException && e.name === 'TimeoutError';
+    throw new ApiError(0, timedOut ? 'The controller took too long to answer.' : 'The controller can’t be reached.');
   }
-  return res.json();
+
+  if (body === undefined) {
+    // A proxy error page means the controller is down; a normal page means it
+    // answered but doesn't have this route (e.g. soil sensors without MQTT).
+    if (res.status >= 500) {
+      reportFailure(startedAt);
+      throw new ApiError(0, 'The controller can’t be reached.');
+    }
+    reportSuccess();
+    throw new ApiError(res.ok ? 404 : res.status, 'This isn’t available on your controller.');
+  }
+
+  reportSuccess();
+  if (!res.ok) {
+    const { error } = (body ?? {}) as { error?: string };
+    throw new ApiError(res.status, error ?? (res.statusText || `Request failed (${res.status})`));
+  }
+  return body as T;
 }
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
   }
+}
+
+/** Plain-language reason for a failed request, safe to show to the user. */
+export function errorMessage(e: unknown): string {
+  if (!(e instanceof ApiError)) return 'Something unexpected went wrong.';
+  return /[.!?]$/.test(e.message) ? e.message : `${e.message}.`;
 }
 
 // ── System ──────────────────────────────────────────────
@@ -47,6 +78,7 @@ export interface SystemStatus {
   rainDelayActive: boolean;
   rainDelayUntil: string | null;
   activeZones: number;
+  timezone: string;
 }
 
 export const getSystemStatus = () => request<SystemStatus>('/system/status');
@@ -186,6 +218,7 @@ export interface Schedule {
   rainSkip: boolean;
   priority: boolean;
   smart: boolean;
+  /** YYYY-MM-DD: the last day it runs. */
   expiresAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -214,6 +247,9 @@ export const createSchedule = (body: ScheduleInput) =>
   request<Schedule>('/schedules', { method: 'POST', body: JSON.stringify(body) });
 export const updateSchedule = (id: number, body: Partial<ScheduleInput>) =>
   request<Schedule>(`/schedules/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+/** Replaces every schedule in one transaction; on failure nothing changes. */
+export const replaceSchedules = (schedules: ScheduleInput[]) =>
+  request<Schedule[]>('/schedules', { method: 'PUT', body: JSON.stringify({ schedules }) });
 export const deleteSchedule = (id: number) =>
   request<{ success: boolean }>(`/schedules/${id}`, { method: 'DELETE' });
 
@@ -448,6 +484,7 @@ export interface SetupInput {
   hasScreen?: boolean;
   moistureSensorCount?: number;
   perZoneFlow?: boolean;
+  timezone?: string;
 }
 
 export interface SetupResult {

@@ -72,11 +72,7 @@ export class ZoneManager extends EventEmitter {
     if (pin == null) return { success: false, error: `No GPIO pin configured for zone ${zone}` };
 
     // Ensure master valve is open
-    if (!this.masterOpen) {
-      this.gpio.openMaster();
-      this.masterOpen = true;
-      this.emit('master:open');
-    }
+    if (!this.masterOpen) this.openMasterValve();
 
     // Open zone valve
     this.gpio.openValve(pin);
@@ -123,17 +119,12 @@ export class ZoneManager extends EventEmitter {
     const pulses = this.gpio.getFlowPulseCount() - run.startPulseCount;
     const volumeGallons = Math.round((pulses / FLOW_SENSOR_PULSES_PER_GALLON) * 10) / 10;
 
-    // Update execution log
-    await db.completeLog(run.logId, status, durationSeconds, volumeGallons || null);
-
+    // Settle hardware state before touching the DB, so a failed log write can
+    // never leave the master valve open or a stopped zone marked as running.
     this.running.delete(zone);
+    if (this.running.size === 0 && this.masterOpen) this.closeMasterValve();
 
-    // Close master if no zones running
-    if (this.running.size === 0 && this.masterOpen) {
-      this.gpio.closeMaster();
-      this.masterOpen = false;
-      this.emit('master:close');
-    }
+    await db.completeLog(run.logId, status, durationSeconds, volumeGallons || null);
 
     const zoneName = this.zoneNameCache.get(zone) ?? `Zone ${zone}`;
     console.log(`[ZONE] Stopped zone ${zone} (${zoneName}) — ${status}, ${durationSeconds}s, ${volumeGallons} gal`);
@@ -142,10 +133,27 @@ export class ZoneManager extends EventEmitter {
     return { success: true };
   }
 
-  stopAll(): void {
-    for (const zone of this.running.keys()) {
-      this.stopZone(zone, 'manual_stop');
-    }
+  /** Valves close synchronously; the promise settles once the logs are written. */
+  async stopAll(): Promise<void> {
+    await Promise.all([...this.running.keys()].map(zone => this.stopZone(zone, 'manual_stop')));
+  }
+
+  // ── Master Valve ────────────────────────────────────
+  // Always go through these rather than the GPIO controller directly, so the
+  // reported state matches the hardware.
+
+  openMasterValve(): void {
+    this.gpio.openMaster();
+    if (this.masterOpen) return;
+    this.masterOpen = true;
+    this.emit('master:open');
+  }
+
+  closeMasterValve(): void {
+    this.gpio.closeMaster();
+    if (!this.masterOpen) return;
+    this.masterOpen = false;
+    this.emit('master:close');
   }
 
   // ── Rain Delay ──────────────────────────────────────

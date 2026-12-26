@@ -4,8 +4,9 @@ import { Card } from './Card';
 import { Icon } from './Icon';
 
 interface FlowCardProps {
-  flowGpm: number;
-  dailyTotalGallons: number;
+  /** null while unknown */
+  flowGpm: number | null;
+  dailyTotalGallons: number | null;
 }
 
 export function FlowCard({ flowGpm, dailyTotalGallons }: FlowCardProps) {
@@ -13,38 +14,46 @@ export function FlowCard({ flowGpm, dailyTotalGallons }: FlowCardProps) {
   const { data: flowCurrent } = usePolling(() => api.getFlowCurrent(), 3000);
 
   const currentGpm = flowCurrent?.gpm ?? flowGpm;
-  const hasFlow = currentGpm > 0.05;
-  const monitoringOn = flowCurrent?.monitoringEnabled ?? true;
-  const safetyOn = flowCurrent?.safetyEnabled ?? true;
+  const hasFlow = currentGpm != null && currentGpm > 0.05;
+  const monitoringOn = flowCurrent?.monitoringEnabled ?? false;
+  const safetyOn = flowCurrent?.safetyEnabled ?? false;
 
   return (
     <Card accent={hasFlow ? 'cyan' : 'none'} className="p-4">
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
           <Icon name="water" className="text-on-surface-variant" size={18} />
-          <span className="text-label-sm uppercase tracking-widest text-on-surface-variant">
+          <span className="text-label-sm uppercase text-on-surface-variant">
             Live Flow
           </span>
         </div>
         <div className="flex items-center gap-1.5">
           {monitoringOn && (
             <span
-              className={`h-2 w-2 rounded-full ${safetyOn ? 'bg-emerald-400' : 'bg-secondary'}`}
+              className="flex"
+              role="img"
+              aria-label={safetyOn ? 'Flow safety active' : 'Flow safety disabled'}
               title={safetyOn ? 'Flow safety active' : 'Flow safety disabled'}
-            />
+            >
+              <Icon
+                name={safetyOn ? 'check_circle' : 'warning'}
+                size={16}
+                className={safetyOn ? 'text-success' : 'text-secondary'}
+              />
+            </span>
           )}
         </div>
       </div>
 
       <div className="flex items-baseline gap-1">
-        <span className={`font-headline text-display-sm ${hasFlow ? 'text-primary-light' : 'text-on-surface'}`}>
-          {currentGpm.toFixed(1)}
+        <span className={`font-headline text-display-sm ${currentGpm == null ? 'text-on-surface-muted' : 'text-primary-light'}`}>
+          {currentGpm?.toFixed(1) ?? '--'}
         </span>
         <span className="text-label-md text-on-surface-variant">GPM</span>
       </div>
 
-      <p className="mt-1 text-label-sm text-on-surface-variant opacity-70">
-        {dailyTotalGallons.toFixed(1)} gal today
+      <p className="mt-1 text-xs text-on-surface-muted">
+        {dailyTotalGallons?.toFixed(1) ?? '--'} gal today
       </p>
 
       {/* Sparkline */}
@@ -76,13 +85,14 @@ function Sparkline({ data }: { data: number[] }) {
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
-      className="w-full h-8 opacity-60"
+      className="w-full h-8"
       preserveAspectRatio="none"
+      aria-hidden="true"
     >
       <polyline
         points={points}
         fill="none"
-        stroke="var(--color-primary, #00D1FF)"
+        stroke="#00D1FF"
         strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"

@@ -5,6 +5,7 @@ import { ZoneManager } from '../zones/manager.js';
 import { shouldSkipForRain, getSolarTimes, computeSolarTime, getHeatWaveStatus } from './weather.js';
 import type { MqttClient } from '../mqtt/client.js';
 import { calculateSmartDuration } from './smart.js';
+import { isExpired } from '../lib/expiry.js';
 import * as db from '../db/queries.js';
 
 const DAY_MAP: Record<string, number> = {
@@ -217,7 +218,7 @@ export class Scheduler {
 
   private async executeSchedule(scheduleId: number, overrideDuration?: number): Promise<void> {
     const schedule = await db.getScheduleById(scheduleId);
-    if (!schedule || !schedule.enabled) return;
+    if (!schedule || !schedule.enabled || isExpired(schedule.expiresAt)) return;
 
     // Smart irrigation: calculate duration from soil/plant profile if enabled
     let duration: number;
@@ -295,13 +296,12 @@ export class Scheduler {
   /** Disable schedules that have passed their expiry date */
   private async disableExpiredSchedules(): Promise<void> {
     const all = await db.getEnabledSchedules();
-    const now = new Date().toISOString();
     for (const s of all) {
-      if (s.expiresAt && s.expiresAt <= now) {
+      if (s.expiresAt && isExpired(s.expiresAt)) {
         await db.updateSchedule(s.id, { enabled: false });
         console.log(`[SCHEDULER] Schedule "${s.name}" (zone ${s.zone}) expired — disabled`);
         await db.createAlert('info', 'Schedule Expired',
-          `"${s.name}" (Zone ${s.zone}) has been automatically disabled — it expired on ${new Date(s.expiresAt).toLocaleDateString()}.`);
+          `"${s.name}" (Zone ${s.zone}) has been automatically disabled — it expired on ${new Date(`${s.expiresAt}T12:00:00`).toLocaleDateString()}.`);
       }
     }
   }

@@ -29,7 +29,7 @@ export interface Schedule {
   rainSkip: boolean;
   priority: boolean;       // high-priority skips rain delay
   smart: boolean;          // true = duration auto-calculated from zone profile + ET₀
-  expiresAt: string | null; // ISO datetime — schedule auto-disables after this date
+  expiresAt: string | null; // YYYY-MM-DD — last day it runs, then it auto-disables
   createdAt: string;
   updatedAt: string;
 }
@@ -46,7 +46,7 @@ export interface ScheduleInput {
   rainSkip?: boolean;
   priority?: boolean;
   smart?: boolean;
-  expiresAt?: string | null;   // absolute: ISO datetime
+  expiresAt?: string | null;   // absolute: YYYY-MM-DD (ISO datetimes from old backups are converted)
   expiresInWeeks?: number;     // relative: converted to expiresAt at creation
 }
 
@@ -94,6 +94,8 @@ export interface SystemStatus {
   rainDelayActive: boolean;
   rainDelayUntil: string | null;
   activeZones: number;
+  /** IANA zone the controller's clock and schedules follow. */
+  timezone: string;
 }
 
 // ── Weather Types ───────────────────────────────────────
@@ -144,6 +146,7 @@ export interface SetupInput {
   hasScreen?: boolean;
   moistureSensorCount?: number;
   perZoneFlow?: boolean;
+  timezone?: string;
 }
 
 export type GpioRole = 'master_valve' | 'master_flow' | 'rain_sensor' | 'zone_valve' | 'zone_flow';

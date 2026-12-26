@@ -2,6 +2,8 @@
 // Sources: USDA NRCS, FAO-56, EPA WaterSense, university extension programs
 // All values stored in inches (converted to cm for display when length_unit = 'cm')
 
+import type { IconName } from './icons';
+
 export type SoilType = 'sand' | 'sandy_loam' | 'loam' | 'clay_loam' | 'silt_loam' | 'silty_clay' | 'clay';
 export type PlantType =
   | 'cool_turf' | 'warm_turf'
@@ -23,7 +25,7 @@ export interface PlantProfile {
   rootDepth: number;    // inches — effective root zone depth
   kc: number;           // crop coefficient (multiply by ET₀)
   mad: number;          // management allowed depletion (fraction 0-1)
-  icon: string;         // material symbol icon name
+  icon: IconName;        // material symbol icon name
   minZone?: number;     // minimum USDA hardiness zone (inclusive)
   maxZone?: number;     // maximum USDA hardiness zone (inclusive)
 }

@@ -58,6 +58,12 @@ export function formatTime(date: Date | string): string {
   return timeFormatter.format(d);
 }
 
+/** Format a stored "HH:MM" clock time in the user's 12- or 24-hour style. */
+export function formatClock(time: string): string {
+  const d = new Date(`2000-01-01T${time}:00`);
+  return Number.isNaN(d.getTime()) ? time : timeFormatter.format(d);
+}
+
 /** Format time always in 24h: "14:30" */
 export function formatTime24(date: Date | string): string {
   const d = typeof date === 'string' ? new Date(date) : date;
@@ -86,6 +92,18 @@ export function formatDateTime(date: Date | string): string {
 export function formatDate(date: Date | string): string {
   const d = typeof date === 'string' ? new Date(date) : date;
   return datePureFormatter.format(d);
+}
+
+/** Format a calendar day ("2026-04-05") without shifting it across time zones. */
+export function formatCalendarDate(day: string): string {
+  return datePureFormatter.format(new Date(`${day}T12:00:00`));
+}
+
+/** Today on this device as "YYYY-MM-DD", for date inputs. */
+export function todayIso(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 /** Short weekday name: "Mon", "Sat", etc. */

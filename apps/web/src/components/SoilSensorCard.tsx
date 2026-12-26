@@ -2,6 +2,7 @@ import { usePolling } from '@/hooks/useApi';
 import * as api from '@/lib/api';
 import { Card } from './Card';
 import { Icon } from './Icon';
+import type { IconName } from '@/lib/icons';
 import type { SoilReading, SoilDevice } from '@/lib/api';
 import { formatTime, formatShortDate } from '@/lib/locale';
 
@@ -32,19 +33,19 @@ export function SoilSensorCard({ device, liveReading, zoneName }: SoilSensorCard
       {/* Header */}
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <Icon name="sensors" className={hasData ? 'text-on-surface-variant' : 'text-on-surface-variant/40'} size={18} />
-          <span className="text-label-sm uppercase tracking-widest text-on-surface-variant">
+          <Icon name="sensors" className={hasData ? 'text-on-surface-variant' : 'text-on-surface-muted'} size={18} />
+          <span className="text-label-sm uppercase text-on-surface-variant">
             {device.device}
           </span>
         </div>
         <div className="flex items-center gap-2">
           {zoneName && (
-            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-widest text-primary">
+            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-label-sm font-bold uppercase text-primary">
               {zoneName}
             </span>
           )}
           {device.zone == null && (
-            <span className="rounded-full bg-surface-container-high px-2 py-0.5 text-[0.625rem] uppercase tracking-widest text-on-surface-variant">
+            <span className="rounded-full bg-surface-container-high px-2 py-0.5 text-label-sm uppercase text-on-surface-variant">
               General
             </span>
           )}
@@ -62,7 +63,7 @@ export function SoilSensorCard({ device, liveReading, zoneName }: SoilSensorCard
                 </span>
                 <span className="text-label-md text-on-surface-variant">%</span>
               </div>
-              <p className="text-label-sm text-on-surface-variant opacity-70">
+              <p className="text-xs text-on-surface-muted">
                 {moistureLevel!.label}
               </p>
             </div>
@@ -75,7 +76,7 @@ export function SoilSensorCard({ device, liveReading, zoneName }: SoilSensorCard
           {chartData.length > 1 && (
             <div className="mb-2">
               <MoistureSparkline data={chartData} accent={moistureLevel!.accent} />
-              <div className="flex justify-between text-[0.5rem] text-on-surface-variant/40 mt-0.5">
+              <div className="flex justify-between text-label-sm text-on-surface-muted mt-0.5">
                 <span>24h ago</span>
                 <span>now</span>
               </div>
@@ -86,16 +87,16 @@ export function SoilSensorCard({ device, liveReading, zoneName }: SoilSensorCard
           <div className="flex items-center gap-4 pt-2 border-t border-outline-variant/10">
             <div className="flex items-center gap-1.5">
               <Icon name="thermostat" className="text-on-surface-variant" size={14} />
-              <span className="text-label-sm text-on-surface">
+              <span className="text-xs text-on-surface">
                 {liveReading.temperature.toFixed(1)}
               </span>
-              <span className="text-label-sm text-on-surface-variant">°C</span>
+              <span className="text-xs text-on-surface-variant">°C</span>
             </div>
 
             {liveReading.battery != null && (
               <div className="flex items-center gap-1.5">
                 <Icon name={batteryLevel!.icon} className={batteryLevel!.color} size={14} />
-                <span className={`text-label-sm ${batteryLevel!.color}`}>
+                <span className={`text-xs ${batteryLevel!.color}`}>
                   {liveReading.battery}%
                 </span>
               </div>
@@ -104,7 +105,7 @@ export function SoilSensorCard({ device, liveReading, zoneName }: SoilSensorCard
             {liveReading.linkQuality != null && (
               <div className="flex items-center gap-1.5">
                 <Icon name="signal_cellular_alt" className={signalLevel!.color} size={14} />
-                <span className={`text-label-sm ${signalLevel!.color}`}>
+                <span className={`text-xs ${signalLevel!.color}`}>
                   {liveReading.linkQuality}
                 </span>
               </div>
@@ -112,8 +113,8 @@ export function SoilSensorCard({ device, liveReading, zoneName }: SoilSensorCard
           </div>
 
           {/* Last updated */}
-          <div className="mt-2 pt-1.5 flex items-center gap-1.5 text-[0.625rem] text-on-surface-variant/50">
-            <Icon name="schedule" size={11} className="text-on-surface-variant/40" />
+          <div className="mt-2 pt-1.5 flex items-center gap-1.5 text-xs text-on-surface-muted">
+            <Icon name="schedule" size={11} className="text-on-surface-muted" />
             {formatTimestamp(liveReading.timestamp)}
           </div>
         </>
@@ -124,7 +125,7 @@ export function SoilSensorCard({ device, liveReading, zoneName }: SoilSensorCard
           <div>
             <p className="text-sm text-on-surface-variant">Awaiting first reading</p>
             {device.model && (
-              <p className="text-[0.625rem] text-on-surface-variant/60">{device.model}</p>
+              <p className="text-xs text-on-surface-muted">{device.model}</p>
             )}
           </div>
         </div>
@@ -158,14 +159,14 @@ function MoistureSparkline({ data, accent }: { data: number[]; accent: 'cyan' | 
   const lastX = pad + (data.length - 1) * step;
   const areaPath = `M${firstX},${height} L${points.split(' ').map(p => p).join(' L')} L${lastX},${height} Z`;
 
-  const strokeColor = accent === 'cyan' ? 'var(--color-primary, #00D1FF)'
-    : accent === 'amber' ? 'var(--color-secondary, #FFB800)'
-    : accent === 'critical' ? 'var(--color-critical, #FFB4AB)'
-    : 'var(--color-on-surface-variant, #999)';
+  const strokeColor = accent === 'cyan' ? '#00D1FF'
+    : accent === 'amber' ? '#FFB800'
+    : accent === 'critical' ? '#FF5C5C'
+    : '#9BA6AA';
 
   const fillColor = accent === 'cyan' ? 'rgba(0, 209, 255, 0.08)'
     : accent === 'amber' ? 'rgba(255, 184, 0, 0.08)'
-    : accent === 'critical' ? 'rgba(255, 180, 171, 0.08)'
+    : accent === 'critical' ? 'rgba(255, 92, 92, 0.08)'
     : 'rgba(153, 153, 153, 0.05)';
 
   return (
@@ -200,7 +201,7 @@ function MoistureBar({ percentage, accent }: { percentage: number; accent: 'cyan
           style={{ width: `${clamped}%` }}
         />
       </div>
-      <div className="flex justify-between text-[0.5rem] text-on-surface-variant opacity-50">
+      <div className="flex justify-between text-label-sm text-on-surface-muted">
         <span>DRY</span>
         <span>WET</span>
       </div>
@@ -217,17 +218,17 @@ function getMoistureLevel(moisture: number): { label: string; accent: 'cyan' | '
   return { label: 'Very Dry', accent: 'critical', textColor: 'text-critical' };
 }
 
-function getBatteryLevel(battery: number | null): { icon: string; color: string } {
+function getBatteryLevel(battery: number | null): { icon: IconName; color: string } {
   if (battery == null) return { icon: 'battery_unknown', color: 'text-on-surface-variant' };
   if (battery <= 10) return { icon: 'battery_alert', color: 'text-critical' };
   if (battery <= 30) return { icon: 'battery_2_bar', color: 'text-secondary' };
   if (battery <= 60) return { icon: 'battery_4_bar', color: 'text-primary-light' };
-  return { icon: 'battery_full', color: 'text-emerald-400' };
+  return { icon: 'battery_full', color: 'text-success' };
 }
 
 function getSignalLevel(lq: number | null): { color: string } {
   if (lq == null) return { color: 'text-on-surface-variant' };
-  if (lq >= 150) return { color: 'text-emerald-400' };
+  if (lq >= 150) return { color: 'text-success' };
   if (lq >= 80) return { color: 'text-primary-light' };
   if (lq >= 30) return { color: 'text-secondary' };
   return { color: 'text-critical' };

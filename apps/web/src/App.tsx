@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Navigate, Routes, Route } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { Dashboard } from '@/pages/Dashboard';
 import { Schedules } from '@/pages/Schedules';
@@ -31,7 +31,7 @@ export function App() {
       <div className="min-h-screen flex items-center justify-center bg-surface">
         <div className="text-center">
           <div className="h-3 w-3 rounded-full bg-primary animate-pulse-glow mx-auto mb-4" />
-          <p className="text-label-sm uppercase tracking-widest text-on-surface-variant">Connecting</p>
+          <p className="text-label-sm uppercase text-on-surface-variant">Connecting</p>
         </div>
       </div>
     );
@@ -52,6 +52,7 @@ export function App() {
             <Route path="/logs" element={<Logs />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/advanced" element={<Advanced />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
       </BrowserRouter>

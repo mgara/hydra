@@ -13,7 +13,7 @@ async function request<T>(path: string, token?: string, opts?: RequestInit): Pro
   if (opts?.body) headers['Content-Type'] = 'application/json';
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  const res = await fetch(`${CLOUD_URL}${path}`, { ...opts, headers });
+  const res = await fetch(`${CLOUD_URL}${path}`, { signal: AbortSignal.timeout(20_000), ...opts, headers });
   if (res.status === 204) return undefined as T;
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

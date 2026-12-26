@@ -1,38 +1,40 @@
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Icon } from './Icon';
 import { useTheme } from '@/lib/theme';
+import type { IconName } from '@/lib/icons';
 
-const links = [
+const links: { to: string; icon: IconName; label: string }[] = [
   { to: '/', icon: 'home', label: 'Home' },
   { to: '/schedules', icon: 'calendar_month', label: 'Schedule' },
+  { to: '/logs', icon: 'history', label: 'History' },
   { to: '/alerts', icon: 'notifications', label: 'Alerts' },
   { to: '/settings', icon: 'settings', label: 'Settings' },
 ];
 
 export function NavBar() {
+  const { pathname } = useLocation();
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 glass border-t border-outline-variant lg:hidden">
-      <div className="mx-auto flex max-w-lg items-center justify-around py-2">
-        {links.map((link) => (
-          <NavLink
-            key={link.to}
-            to={link.to}
-            className={({ isActive }) =>
-              `flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-colors ${
+    <nav aria-label="Main" className="glass border-t border-outline-variant pb-[var(--safe-bottom)]">
+      <div className="mx-auto grid max-w-lg grid-cols-5 px-1 py-1.5 short:max-w-2xl short:py-0.5">
+        {links.map((link) => {
+          // Advanced is reached from Settings, so keep that destination lit.
+          const isActive = pathname === link.to || (link.to === '/settings' && pathname === '/advanced');
+          return (
+            <Link
+              key={link.to}
+              to={link.to}
+              aria-current={pathname === link.to ? 'page' : undefined}
+              className={`flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition-colors short:flex-row short:gap-1.5 ${
                 isActive
                   ? 'bg-primary/10 text-primary'
                   : 'text-on-surface-variant hover:text-on-surface'
-              }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <Icon name={link.icon} filled={isActive} size={22} />
-                <span className="text-label-sm">{link.label}</span>
-              </>
-            )}
-          </NavLink>
-        ))}
+              }`}
+            >
+              <Icon name={link.icon} filled={isActive} size={22} />
+              <span className="text-xs">{link.label}</span>
+            </Link>
+          );
+        })}
       </div>
     </nav>
   );
@@ -51,21 +53,21 @@ export function Sidebar() {
           <Icon name="water_drop" className="text-primary" size={20} />
         </div>
         <div>
-          <h1 className="font-headline text-sm font-bold text-on-surface tracking-wider">HYDRA</h1>
+          <p className="font-headline text-sm font-bold text-on-surface tracking-wider">HYDRA</p>
           <p className="text-label-sm text-on-surface-variant">CONTROLLER</p>
         </div>
       </div>
 
       {/* Nav links */}
-      <nav className="flex-1 px-3 py-4 space-y-1">
-        {[
+      <nav aria-label="Main" className="flex-1 px-3 py-4 space-y-1">
+        {([
           { to: '/', icon: 'dashboard', label: 'Dashboard' },
           { to: '/schedules', icon: 'calendar_month', label: 'Schedules' },
           { to: '/logs', icon: 'history', label: 'History' },
           { to: '/alerts', icon: 'notifications', label: 'Alerts' },
           { to: '/settings', icon: 'settings', label: 'Settings' },
           { to: '/advanced', icon: 'admin_panel_settings', label: 'Advanced' },
-        ].map((link) => (
+        ] satisfies { to: string; icon: IconName; label: string }[]).map((link) => (
           <NavLink
             key={link.to}
             to={link.to}
@@ -90,7 +92,7 @@ export function Sidebar() {
 
       {/* Footer */}
       <div className="px-6 py-4 border-t border-outline-variant">
-        <p className="text-label-sm text-on-surface-variant">v3.0.0</p>
+        <p className="text-xs text-on-surface-variant">v3.0.0</p>
       </div>
     </aside>
   );

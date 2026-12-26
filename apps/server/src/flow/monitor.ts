@@ -139,8 +139,9 @@ export class FlowMonitor extends EventEmitter {
     this.lastAlarmTime.set('excessive', Date.now());
 
     // Emergency stop
-    this.zoneManager.stopAll();
-    this.gpio.closeMaster();
+    const stopping = this.zoneManager.stopAll();
+    this.zoneManager.closeMasterValve();
+    await stopping;
 
     // Record the anomaly
     await db.insertFlowReading(gpm, this.gpio.getFlowPulseCount(), activeZone, 'excessive');
@@ -230,7 +231,7 @@ export class FlowMonitor extends EventEmitter {
     this.lastAlarmTime.set('leak', Date.now());
 
     // Close master valve
-    this.gpio.closeMaster();
+    this.zoneManager.closeMasterValve();
 
     // Record the anomaly
     await db.insertFlowReading(gpm, this.gpio.getFlowPulseCount(), null, 'leak');

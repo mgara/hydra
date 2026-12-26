@@ -1,8 +1,7 @@
-import { useCallback } from 'react';
 import type { WeatherData, RainSkipEvent } from '@/lib/api';
-import { updateSettings } from '@/lib/api';
 import { Card } from '@/components/Card';
 import { Icon } from '@/components/Icon';
+import type { IconName } from '@/lib/icons';
 import { formatWeekday, formatTime } from '@/lib/locale';
 
 interface WeatherWidgetProps {
@@ -13,7 +12,7 @@ interface WeatherWidgetProps {
   rainSkips?: RainSkipEvent[];
 }
 
-function wmoToIcon(code: number): string {
+function wmoToIcon(code: number): IconName {
   if (code === 0) return 'sunny';
   if (code <= 2) return 'partly_cloudy_day';
   if (code === 3) return 'cloud';
@@ -43,11 +42,7 @@ function dayName(dateStr: string): string {
 }
 
 export function WeatherWidget({ weather, tempUnit, onUnitChange, rainDelayActive, rainSkips }: WeatherWidgetProps) {
-  const toggleUnit = useCallback(async () => {
-    const next = tempUnit === 'F' ? 'C' : 'F';
-    onUnitChange(next);
-    await updateSettings({ temp_unit: next });
-  }, [tempUnit, onUnitChange]);
+  const nextUnit = tempUnit === 'F' ? 'C' : 'F';
 
   const hasAnySkip = weather.forecastDays.some(d => d.shouldSkip);
 
@@ -66,13 +61,14 @@ export function WeatherWidget({ weather, tempUnit, onUnitChange, rainDelayActive
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-3">
             <span className="font-headline text-display-sm text-on-surface">
-              {fmtTemp(weather.temperatureF, tempUnit)}
+              {fmtTemp(weather.temperatureF, tempUnit)}{tempUnit}
             </span>
             <button
-              onClick={toggleUnit}
-              className="rounded-lg bg-surface-container-high px-2.5 py-1 text-label-sm font-medium text-on-surface-variant hover:bg-surface-container-highest transition-colors"
+              onClick={() => onUnitChange(nextUnit)}
+              aria-label={`Show temperatures in °${nextUnit}`}
+              className="tap-area rounded-lg bg-surface-container-high px-2.5 py-1 text-xs font-medium text-on-surface-variant hover:bg-surface-container-highest transition-colors"
             >
-              °{tempUnit === 'F' ? 'C' : 'F'}
+              Show °{nextUnit}
             </button>
           </div>
           <p className="text-sm text-on-surface-variant mt-0.5">
@@ -83,7 +79,7 @@ export function WeatherWidget({ weather, tempUnit, onUnitChange, rainDelayActive
 
       {/* Rain delay alert */}
       {rainDelayActive && (
-        <div className="mt-4 flex items-start gap-3 rounded-lg bg-[#3D3A20]/60 border border-[#FFB800]/25 px-4 py-3">
+        <div className="mt-4 flex items-start gap-3 rounded-lg bg-surface-warning border border-secondary/25 px-4 py-3">
           <Icon name="thunderstorm" className="text-secondary shrink-0 mt-0.5" size={20} />
           <div>
             <p className="text-sm font-bold text-secondary">Rain Delay Active</p>
@@ -104,7 +100,7 @@ export function WeatherWidget({ weather, tempUnit, onUnitChange, rainDelayActive
                 <span className="text-secondary font-medium">{skip.zoneName}</span>
                 {' '}skipped — {skip.reason ?? 'rain delay'}
               </span>
-              <span className="shrink-0 text-on-surface-variant/50 ml-auto">
+              <span className="shrink-0 text-on-surface-muted ml-auto">
                 {formatTime(skip.skippedAt)}
               </span>
             </div>
@@ -115,7 +111,7 @@ export function WeatherWidget({ weather, tempUnit, onUnitChange, rainDelayActive
       {/* 5-day forecast strip */}
       {weather.forecastDays.length > 0 && (
         <div className="mt-4 pt-4 border-t border-outline-variant/15">
-          <p className="text-[0.625rem] uppercase tracking-widest text-on-surface-variant mb-3">
+          <p className="text-label-sm uppercase text-on-surface-variant mb-3">
             {hasAnySkip ? 'Rain Skip Forecast' : 'Forecast'} / Next {weather.forecastDays.length} Days
           </p>
           <div className="grid grid-cols-5 gap-1.5">
@@ -139,7 +135,7 @@ export function WeatherWidget({ weather, tempUnit, onUnitChange, rainDelayActive
                   className={day.shouldSkip ? 'text-secondary' : 'text-on-surface-variant'}
                 />
                 {day.shouldSkip ? (
-                  <span className="text-[0.625rem] font-bold uppercase tracking-wider text-secondary">Skip</span>
+                  <span className="text-label-sm font-bold uppercase text-secondary">Skip</span>
                 ) : (
                   <span className="text-xs text-on-surface-variant">
                     {day.precipitationProbability}%
@@ -153,7 +149,7 @@ export function WeatherWidget({ weather, tempUnit, onUnitChange, rainDelayActive
 
       {/* Bottom amber glow bar when rain delay is active */}
       {rainDelayActive && (
-        <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-[#FFB800]" />
+        <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-secondary" />
       )}
     </Card>
   );

@@ -1,9 +1,11 @@
+import { Link } from 'react-router-dom';
 import type { ExecutionLog } from '@/lib/api';
 import { Icon } from './Icon';
 import { formatTime as formatLocaleTime } from '@/lib/locale';
 
 interface RecentLogsProps {
-  logs: ExecutionLog[];
+  /** null while unknown (loading or unreachable) */
+  logs: ExecutionLog[] | null;
 }
 
 function formatTime(dateStr: string): string {
@@ -28,39 +30,39 @@ function statusLabel(log: ExecutionLog): { text: string; className: string } {
 }
 
 export function RecentLogs({ logs }: RecentLogsProps) {
-  const recent = logs.slice(0, 5);
+  const recent = logs?.slice(0, 5) ?? [];
 
   return (
     <div className="space-y-4">
-      <h4 className="font-headline text-[0.625rem] font-bold uppercase tracking-[0.2rem] text-on-surface-variant ml-1">
+      <h2 className="font-headline text-headline-sm text-on-surface">
         Recent Log Entries
-      </h4>
+      </h2>
       <div className="bg-surface-container-lowest rounded-lg border border-outline-variant/10 divide-y divide-outline-variant/5">
         {recent.length === 0 && (
-          <div className="p-4 text-center text-sm text-on-surface-variant">No recent activity</div>
+          <div className="p-4 text-center text-sm text-on-surface-variant">{logs ? 'No recent activity' : 'Activity not loaded yet'}</div>
         )}
         {recent.map((log) => {
           const { text, className } = statusLabel(log);
           return (
             <div key={log.id} className="p-3 flex items-start gap-3">
-              <span className="text-[0.625rem] font-mono text-on-surface-variant py-1 shrink-0">
+              <span className="text-xs tabular-nums text-on-surface-variant py-1 shrink-0">
                 {formatTime(log.started_at)}
               </span>
               <div className="min-w-0">
-                <p className={`text-[0.6875rem] font-medium truncate ${className}`}>{text}</p>
-                <p className="text-[0.625rem] text-on-surface-variant uppercase">{log.trigger_type}</p>
+                <p className={`text-xs font-medium truncate ${className}`}>{text}</p>
+                <p className="text-label-sm text-on-surface-variant uppercase">{log.trigger_type}</p>
               </div>
             </div>
           );
         })}
       </div>
-      <a
-        href="/logs"
-        className="block w-full text-center text-[0.625rem] font-bold text-primary uppercase tracking-[0.15rem] py-2 hover:bg-primary/5 rounded transition-all"
+      <Link
+        to="/logs"
+        className="tap flex w-full items-center justify-center text-center text-label-sm font-bold text-primary uppercase py-2 hover:bg-primary/5 rounded transition-all"
       >
         <Icon name="analytics" size={12} className="mr-1 align-middle" />
         View All Diagnostic Logs
-      </a>
+      </Link>
     </div>
   );
 }

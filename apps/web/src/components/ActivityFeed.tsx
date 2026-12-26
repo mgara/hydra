@@ -28,10 +28,10 @@ export function ActivityFeed({ logs }: ActivityFeedProps) {
   return (
     <Card className="p-6">
       <div className="flex justify-between items-center mb-6">
-        <h4 className="font-headline text-sm font-bold uppercase tracking-widest text-on-surface-variant">
+        <h2 className="font-headline text-headline-sm text-on-surface">
           24-Hour Activity Feed
-        </h4>
-        <span className="text-[0.625rem] text-outline uppercase tracking-wider">Live Feed</span>
+        </h2>
+        <span className="text-label-sm text-on-surface-muted uppercase">Live Feed</span>
       </div>
       <div className="relative h-32 w-full flex items-end gap-[2px]">
         {buckets.map((val, i) => {
@@ -41,7 +41,7 @@ export function ActivityFeed({ logs }: ActivityFeedProps) {
             <div
               key={i}
               className={`flex-1 rounded-t-sm transition-all ${
-                active ? 'bg-primary/40' : 'bg-surface-container-highest'
+                active ? 'bg-primary/60' : 'bg-surface-container-highest'
               }`}
               style={{ height: `${pct}%` }}
               title={`${String(i).padStart(2, '0')}:00 — ${Math.round(val)} min`}
@@ -49,7 +49,7 @@ export function ActivityFeed({ logs }: ActivityFeedProps) {
           );
         })}
       </div>
-      <div className="flex justify-between mt-2 text-[0.625rem] text-outline font-headline font-bold">
+      <div className="flex justify-between mt-2 text-xs text-on-surface-muted font-headline font-bold">
         {HOUR_LABELS.map((l) => (
           <span key={l}>{l}</span>
         ))}

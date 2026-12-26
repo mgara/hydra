@@ -2,7 +2,70 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Self-hosted so the UI works without internet. See scripts/fetch-fonts.mjs. */
+@font-face {
+  font-family: 'Inter';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/inter-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Inter';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/inter-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Space Grotesk';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/space-grotesk-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Space Grotesk';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/space-grotesk-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-weight: 400;
+  /* block: never flash the ligature text ("water_drop") while loading */
+  font-display: block;
+  src: url('/fonts/material-symbols.woff2') format('woff2');
+}
+
+/* Arial scaled to each web font's measured width, so text doesn't reflow when it loads. */
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial');
+  size-adjust: 106.8%;
+  ascent-override: 90.7%;
+  descent-override: 22.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Space Grotesk Fallback';
+  src: local('Arial');
+  size-adjust: 108.6%;
+  ascent-override: 90.6%;
+  descent-override: 26.9%;
+  line-gap-override: 0%;
+}
+
 @layer base {
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
   * {
     scrollbar-width: thin;
     scrollbar-color: #353534 #131313;
@@ -20,24 +83,54 @@
     border-radius: 3px;
   }
 
+  /* Native pickers, scrollbars and autofill follow the dark UI. */
+  html {
+    color-scheme: dark;
+    accent-color: theme('colors.primary.DEFAULT');
+  }
+
   body {
     overflow-x: hidden;
+    caret-color: theme('colors.primary.DEFAULT');
+  }
+
+  ::selection {
+    background: theme('colors.primary.container');
+    color: theme('colors.on.surface');
+  }
+
+  :focus-visible {
+    outline: 2px solid theme('colors.primary.DEFAULT');
+    outline-offset: 2px;
   }
 
   /* Material Symbols config */
   .material-symbols-outlined {
-    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    font-family: 'Material Symbols Outlined';
+    font-weight: normal;
+    font-style: normal;
+    font-size: 24px;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    display: inline-block;
+    white-space: nowrap;
+    word-wrap: normal;
+    direction: ltr;
+    font-feature-settings: 'liga';
+    -webkit-font-smoothing: antialiased;
+    font-variation-settings: 'FILL' 0;
   }
 
   .icon-filled {
-    font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    font-variation-settings: 'FILL' 1;
   }
 }
 
 @layer components {
   /* Glass panel effect */
   .glass {
-    background: rgba(57, 57, 57, 0.6);
+    background: rgba(28, 27, 27, 0.78);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
   }
@@ -55,6 +148,82 @@
     border-left: 3px solid #FFB800;
   }
   .power-bar-critical {
-    border-left: 3px solid #fc6150;
+    border-left: 3px solid #FF5C5C;
+  }
+}
+
+/* Status is always carried by text, colour and fill too, so motion can stop entirely. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-glow,
+  .animate-pulse,
+  .animate-fade-in {
+    animation: none;
+  }
+}
+
+/* Field edges need 3:1 against the card; card edges stay a faint separator. */
+:is(input:not([type='range']), select) {
+  border-color: theme('colors.outline.control');
+}
+
+/* ── Touch and small screens ─────────────────────────────── */
+
+/* Space taken by the fixed navigation (and the info strip above it on phones). */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --bottom-bar: calc(5.75rem + var(--safe-bottom));
+}
+
+@media (min-width: 640px) {
+  :root { --bottom-bar: calc(4rem + var(--safe-bottom)); }
+}
+
+@media (max-height: 500px) {
+  :root { --bottom-bar: calc(3rem + var(--safe-bottom)); }
+}
+
+@media (min-width: 1024px) {
+  :root { --bottom-bar: 0px; }
+}
+
+.safe-x {
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+}
+
+@media (min-width: 1024px) {
+  .safe-x {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+/* Small visual controls that need a bigger hit area than their box. */
+.tap-area {
+  position: relative;
+}
+
+@media (pointer: coarse) {
+  .tap {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+
+  .tap-area::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    transform: translate(-50%, -50%);
+  }
+
+  /* iOS zooms the page when a focused field is under 16px. */
+  input:not([type='range']):not(.text-lg),
+  select {
+    font-size: 1rem !important;
+    min-height: 2.75rem;
   }
 }
