@@ -1,5 +1,5 @@
 import type { Schedule } from './api';
-import { formatClock, formatWeekday } from './locale';
+import { formatTime, formatWeekday } from './locale';
 
 export interface NextRun {
   zone: number;
@@ -26,35 +26,47 @@ function resolveScheduleTime(s: Schedule, sunrise?: string | null, sunset?: stri
   return `${String(newH).padStart(2, '0')}:${String(newM).padStart(2, '0')}`;
 }
 
+/** One planned start of a schedule on a particular day. */
+export interface PlannedRun {
+  schedule: Schedule;
+  /** Days from today: 0 is today */
+  dayIndex: number;
+  start: Date;
+}
+
+export function dayFromToday(offset: number): Date {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+}
+
+/** Every planned run from today on, soonest first. Includes today's earlier runs. */
+export function getRuns(schedules: Schedule[], days: number, sunrise?: string | null, sunset?: string | null): PlannedRun[] {
+  const runs: PlannedRun[] = [];
+  for (const schedule of schedules) {
+    if (!schedule.enabled) continue;
+    const weekdays = schedule.days.split(',').map(d => DAY_MAP[d.trim().toLowerCase()]);
+    const [h = 0, m = 0] = resolveScheduleTime(schedule, sunrise, sunset).split(':').map(Number);
+
+    for (let dayIndex = 0; dayIndex < days; dayIndex++) {
+      const start = dayFromToday(dayIndex);
+      if (!weekdays.includes(start.getDay())) continue;
+      start.setHours(h, m);
+      // The expiry date is the last day it runs.
+      if (schedule.expiresAt && start > new Date(`${schedule.expiresAt}T23:59:59`)) continue;
+      runs.push({ schedule, dayIndex, start });
+    }
+  }
+  return runs.sort((a, b) => a.start.getTime() - b.start.getTime());
+}
+
+export function formatDay(dayIndex: number): string {
+  return dayIndex === 0 ? 'Today' : dayIndex === 1 ? 'Tomorrow' : formatWeekday(dayFromToday(dayIndex));
+}
+
 /** The soonest upcoming run among these schedules, or null when none will run. */
 export function getNextRun(schedules: Schedule[], sunrise?: string | null, sunset?: string | null): NextRun | null {
   const now = new Date();
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  let best: { zone: number; daysAway: number; minutes: number; time: string; date: Date } | null = null;
-
-  for (const s of schedules) {
-    if (!s.enabled) continue;
-    const time = resolveScheduleTime(s, sunrise, sunset);
-    const [h = 0, m = 0] = time.split(':').map(Number);
-    const minutes = h * 60 + m;
-
-    for (const name of s.days.split(',')) {
-      const day = DAY_MAP[name.trim().toLowerCase()];
-      if (day === undefined) continue;
-      let daysAway: number = (day - now.getDay() + 7) % 7;
-      if (daysAway === 0 && minutes <= nowMinutes) daysAway = 7;
-      if (best && (daysAway > best.daysAway || (daysAway === best.daysAway && minutes >= best.minutes))) continue;
-      const date: Date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAway, h, m);
-      // The expiry date is the last day it runs.
-      if (s.expiresAt && date > new Date(`${s.expiresAt}T23:59:59`)) continue;
-      best = { zone: s.zone, daysAway, minutes, time, date };
-    }
-  }
-
-  if (!best) return null;
-  return {
-    zone: best.zone,
-    day: best.daysAway === 0 ? 'Today' : best.daysAway === 1 ? 'Tomorrow' : formatWeekday(best.date),
-    time: formatClock(best.time),
-  };
+  // Eight days, so a weekly run that already happened today finds its next date.
+  const next = getRuns(schedules, 8, sunrise, sunset).find(r => r.start > now);
+  return next ? { zone: next.schedule.zone, day: formatDay(next.dayIndex), time: formatTime(next.start) } : null;
 }

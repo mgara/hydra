@@ -8,6 +8,7 @@ import { Switch } from '@/components/Switch';
 import { useAction } from '@/hooks/useAction';
 import { formatCalendarDate, formatClock, todayIso } from '@/lib/locale';
 import { StatusChip } from '@/components/StatusChip';
+import { WeekSchedule } from '@/components/WeekSchedule';
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const DAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -28,6 +29,12 @@ export function Schedules() {
     setShowForm(false);
     setEditing(null);
     openerRef.current?.focus();
+  };
+
+  const startEditing = (schedule: api.Schedule, opener: HTMLElement) => {
+    openerRef.current = opener;
+    setShowForm(false);
+    setEditing(schedule);
   };
 
   // Bring the form into view and start in its first field
@@ -53,7 +60,7 @@ export function Schedules() {
         <button
           aria-expanded={showForm}
           onClick={(e) => { openerRef.current = e.currentTarget; setEditing(null); setShowForm(!showForm); }}
-          className="tap flex shrink-0 items-center gap-2 rounded-xl bg-primary/10 px-4 py-2.5 text-sm text-primary hover:bg-primary/20 transition-colors"
+          className="tap flex shrink-0 items-center gap-2 rounded-xl bg-surface-info px-4 py-2.5 text-sm text-primary hover:bg-surface-container-highest transition-colors"
         >
           <Icon name="add" size={18} />
           New Schedule
@@ -85,15 +92,22 @@ export function Schedules() {
         </Notice>
       )}
 
+      {schedules && schedules.length > 0 && zones && (
+        <WeekSchedule schedules={schedules} zones={zones} profiles={profiles} weather={weather} onEdit={startEditing} />
+      )}
+
       {/* Schedule list */}
       <div className="space-y-3">
+        {schedules && schedules.length > 0 && (
+          <h2 className="font-headline text-headline-md text-on-surface">All Schedules</h2>
+        )}
         {schedules?.map((s) => (
           <ScheduleRow
             key={s.id}
             schedule={s}
             profile={profiles?.find(p => p.zone === s.zone)}
             refetch={refetch}
-            onEdit={(opener) => { openerRef.current = opener; setShowForm(false); setEditing(s); }}
+            onEdit={(opener) => startEditing(s, opener)}
             sunrise={weather?.sunrise}
             sunset={weather?.sunset}
           />
@@ -165,7 +179,7 @@ function ScheduleRow({ schedule, profile, refetch, onEdit, sunrise, sunset }: { 
               </span>
             )}
           </div>
-          <h2 className={`break-words font-headline text-headline-sm ${schedule.enabled ? 'text-on-surface' : 'text-on-surface-muted'}`}>{schedule.name}</h2>
+          <h3 className={`break-words font-headline text-headline-sm ${schedule.enabled ? 'text-on-surface' : 'text-on-surface-muted'}`}>{schedule.name}</h3>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
             <div className="flex items-center gap-1.5">
               <Icon name={schedule.startMode === 'fixed' ? 'schedule' : schedule.startMode === 'sunrise' ? 'wb_twilight' : 'nights_stay'} className="text-on-surface-variant" size={16} />

@@ -99,12 +99,14 @@ export function formatCalendarDate(day: string): string {
   return datePureFormatter.format(new Date(`${day}T12:00:00`));
 }
 
-/** Today on this device as "YYYY-MM-DD", for date inputs. */
-export function todayIso(): string {
-  const d = new Date();
+/** A local date as "YYYY-MM-DD", without going through UTC. */
+export function toIsoDay(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+/** Today on this device as "YYYY-MM-DD", for date inputs. */
+export const todayIso = (): string => toIsoDay(new Date());
 
 /** Short weekday name: "Mon", "Sat", etc. */
 export function formatWeekday(date: Date | string): string {
