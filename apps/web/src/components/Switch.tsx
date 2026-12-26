@@ -15,7 +15,7 @@ export function Switch({ checked, onChange, label, disabled }: SwitchProps) {
       disabled={disabled}
       onClick={() => onChange(!checked)}
       // The ::before extends the touch area to 44px without changing the look.
-      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors before:absolute before:-inset-3 before:content-[''] disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors before:absolute before:-inset-3 before:content-[''] disabled:cursor-not-allowed disabled:opacity-50 ${
         checked ? 'bg-primary' : 'bg-surface-bright'
       }`}
     >

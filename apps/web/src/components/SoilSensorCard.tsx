@@ -197,7 +197,7 @@ function MoistureBar({ percentage, accent }: { percentage: number; accent: 'cyan
     <div className="space-y-1">
       <div className="h-1.5 rounded-full bg-surface-container-high overflow-hidden">
         <div
-          className={`h-full rounded-full ${barColor} transition-all duration-500`}
+          className={`h-full rounded-full ${barColor} transition-colors duration-500`}
           style={{ width: `${clamped}%` }}
         />
       </div>

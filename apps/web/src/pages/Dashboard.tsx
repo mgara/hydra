@@ -131,7 +131,7 @@ export function Dashboard() {
           disabled={action.isPending('stop-all')}
           aria-label="Stop all zones"
           // Opaque in both states so it reads over any background; solid red once water is running.
-          className={`flex min-h-11 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-60 ${
+          className={`flex min-h-11 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-50 ${
             runningCount > 0
               ? 'bg-critical-container text-on-critical hover:brightness-125'
               : 'bg-surface-critical text-critical hover:brightness-150'
@@ -164,7 +164,7 @@ export function Dashboard() {
             onClick={handleMasterToggle}
             disabled={!status || action.isPending('master-valve')}
             aria-label={status ? `Master valve is ${status.masterValve}. ${status.masterValve === 'open' ? 'Close' : 'Open'} it` : 'Master valve state unknown'}
-            className="flex h-full w-full flex-col items-start p-4 text-left transition-colors hover:bg-surface-container-high disabled:opacity-60"
+            className="flex h-full w-full flex-col items-start p-4 text-left transition-colors hover:bg-surface-container-high disabled:opacity-50"
           >
             <span className="mb-2 flex items-center gap-2">
               <Icon
@@ -215,7 +215,7 @@ export function Dashboard() {
               onClick={async () => {
                 await run('rain-delay', 'Couldn’t clear the rain delay.', () => api.setRainDelay(undefined, true));
               }}
-              className="min-h-11 disabled:opacity-60 rounded-lg bg-secondary/10 px-3 py-1.5 text-sm text-secondary hover:bg-secondary/20 transition-colors"
+              className="min-h-11 disabled:opacity-50 rounded-lg bg-secondary/10 px-3 py-1.5 text-sm text-secondary hover:bg-secondary/20 transition-colors"
             >
               Clear
             </button>

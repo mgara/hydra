@@ -108,7 +108,7 @@ export function ZoneCard({ zone, schedules, profile, soilMoisture, heatWave, sun
   return (
     <Card
       accent={accent}
-      className={`flex flex-col p-5 transition-all duration-300 relative overflow-hidden ${
+      className={`flex flex-col p-5 transition-[border-color,box-shadow,background-color] duration-300 relative overflow-hidden ${
         isRunning ? 'bg-surface-container shadow-glow' : 'bg-surface-container-low hover:bg-surface-container'
       }`}
     >
@@ -213,7 +213,7 @@ export function ZoneCard({ zone, schedules, profile, soilMoisture, heatWave, sun
             onClick={() => onStop(zone.zone)}
             disabled={pending}
             aria-label={`Stop flow: ${zone.name}, zone ${zone.zone}`}
-            className="w-full min-h-11 rounded-lg disabled:opacity-50 bg-tertiary/10 text-tertiary text-label-sm font-bold uppercase border border-tertiary/20 hover:bg-tertiary hover:text-black transition-all"
+            className="w-full min-h-11 rounded-lg disabled:opacity-50 bg-tertiary/10 text-tertiary text-label-sm font-bold uppercase border border-tertiary/20 hover:bg-tertiary hover:text-black transition-colors"
           >
             {pending ? 'Stopping…' : 'Stop Flow'}
           </button>
@@ -223,7 +223,7 @@ export function ZoneCard({ zone, schedules, profile, soilMoisture, heatWave, sun
             onClick={() => onStart(zone.zone)}
             disabled={pending}
             aria-label={`Quick start: ${zone.name}, zone ${zone.zone}`}
-            className="w-full min-h-11 rounded-lg disabled:opacity-50 text-label-sm font-bold uppercase text-on-surface-variant bg-surface-container-high border border-outline-variant/30 hover:bg-primary hover:text-black hover:border-primary transition-all"
+            className="w-full min-h-11 rounded-lg disabled:opacity-50 text-label-sm font-bold uppercase text-on-surface-variant bg-surface-container-high border border-outline-variant/30 hover:bg-primary hover:text-on-primary hover:border-primary transition-colors"
           >
             {pending ? 'Starting…' : 'Quick Start'}
           </button>

@@ -96,7 +96,7 @@ function PinGate({
           <button
             type="submit"
             disabled={pin.length < 4 || !ready}
-            className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-medium text-on-primary hover:shadow-glow transition-all disabled:opacity-40"
+            className="btn-primary w-full px-4 py-3"
           >
             Unlock
           </button>
@@ -261,7 +261,7 @@ function AdvancedContent({
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="min-h-11 w-full rounded-xl bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:shadow-glow transition-all disabled:opacity-50 sm:ml-auto sm:block sm:w-auto"
+              className="btn-primary min-h-11 w-full px-4 py-2 sm:ml-auto sm:block sm:w-auto"
             >
               {saving ? 'Saving…' : 'Save Changes'}
             </button>
@@ -386,7 +386,7 @@ function FlowThresholds() {
             type="button"
             onClick={handleSave}
             disabled={saving || hasInvalid}
-            className="tap shrink-0 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:shadow-glow transition-all disabled:opacity-50"
+            className="btn-primary tap shrink-0 px-4 py-2"
           >
             {saving ? 'Saving…' : 'Save Changes'}
           </button>

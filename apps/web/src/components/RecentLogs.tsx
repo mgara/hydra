@@ -58,7 +58,7 @@ export function RecentLogs({ logs }: RecentLogsProps) {
       </div>
       <Link
         to="/logs"
-        className="tap flex w-full items-center justify-center text-center text-label-sm font-bold text-primary uppercase py-2 hover:bg-primary/5 rounded transition-all"
+        className="tap flex w-full items-center justify-center text-center text-label-sm font-bold text-primary uppercase py-2 hover:bg-primary/5 rounded transition-colors"
       >
         <Icon name="analytics" size={12} className="mr-1 align-middle" />
         View All Diagnostic Logs

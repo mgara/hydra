@@ -1,4 +1,4 @@
-import { useState, useEffect, useId } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import * as api from '@/lib/api';
 import { Card } from '@/components/Card';
 import { Icon } from '@/components/Icon';
@@ -21,6 +21,15 @@ export function Setup() {
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Changing step removes the pressed button, so move focus to the new heading.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const shownStep = useRef(step);
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    headingRef.current?.focus();
+  }, [step]);
 
   // Preview budget on parameter change
   useEffect(() => {
@@ -68,7 +77,7 @@ export function Setup() {
           {[1, 2, 3].map((s) => (
             <div
               key={s}
-              className={`h-1.5 rounded-full transition-all ${
+              className={`h-1.5 rounded-full transition-colors ${
                 s <= step ? 'w-12 bg-primary' : 'w-8 bg-surface-container-high'
               }`}
             />
@@ -78,7 +87,7 @@ export function Setup() {
         {/* Step 1: Zone Count */}
         {step === 1 && (
           <Card className="p-5 sm:p-8 space-y-6">
-            <h2 className="font-headline text-headline-lg text-on-surface">How many zones?</h2>
+            <h2 ref={headingRef} tabIndex={-1} className="outline-none font-headline text-headline-lg text-on-surface">How many zones?</h2>
 
             <div className="space-y-4">
               <div>
@@ -133,7 +142,7 @@ export function Setup() {
 
             <button
               onClick={() => setStep(2)}
-              className="w-full rounded-xl bg-primary py-3 text-sm font-medium text-on-primary hover:shadow-glow transition-all"
+              className="btn-primary w-full py-3"
             >
               Preview GPIO Budget
             </button>
@@ -144,7 +153,7 @@ export function Setup() {
         {step === 2 && (
           <Card className="p-5 sm:p-8 space-y-6">
             <div className="flex items-center justify-between">
-              <h2 className="font-headline text-headline-lg text-on-surface">GPIO Budget</h2>
+              <h2 ref={headingRef} tabIndex={-1} className="outline-none font-headline text-headline-lg text-on-surface">GPIO Budget</h2>
               <button
                 onClick={() => setStep(1)}
                 className="tap text-sm text-on-surface-variant hover:text-on-surface transition-colors"
@@ -168,7 +177,7 @@ export function Setup() {
                   </div>
                   <div className="h-3 rounded-full bg-surface-container-high overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all ${budget.valid ? 'bg-primary' : 'bg-critical'}`}
+                      className={`h-full rounded-full transition-colors ${budget.valid ? 'bg-primary' : 'bg-critical'}`}
                       style={{ width: `${(budget.totalRequired / budget.totalAvailable) * 100}%` }}
                     />
                   </div>
@@ -179,9 +188,9 @@ export function Setup() {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="text-label-sm uppercase text-on-surface-variant">
-                        <th className="text-left py-2 pr-4">Role</th>
-                        <th className="text-left py-2 pr-4">Pin</th>
-                        <th className="text-left py-2">Label</th>
+                        <th scope="col" className="text-left py-2 pr-4">Role</th>
+                        <th scope="col" className="text-left py-2 pr-4">Pin</th>
+                        <th scope="col" className="text-left py-2">Label</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -211,9 +220,9 @@ export function Setup() {
                 <button
                   onClick={handleSubmit}
                   disabled={!budget.valid || submitting}
-                  className="w-full rounded-xl bg-primary py-3 text-sm font-medium text-on-primary hover:shadow-glow transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="btn-primary w-full py-3"
                 >
-                  {submitting ? 'Configuring…' : `Configure ${zoneCount} Zones`}
+                  {submitting ? 'Configuring…' : `Configure ${zoneCount} ${zoneCount === 1 ? 'Zone' : 'Zones'}`}
                 </button>
               </>
             )}
@@ -227,9 +236,9 @@ export function Setup() {
               <Icon name="check_circle" className="text-primary" size={40} />
             </div>
             <div>
-              <h2 className="font-headline text-headline-lg text-on-surface">Setup Complete</h2>
+              <h2 ref={headingRef} tabIndex={-1} className="outline-none font-headline text-headline-lg text-on-surface">Setup Complete</h2>
               <p className="mt-2 text-sm text-on-surface-variant">
-                {result.config.zoneCount} zones configured with {result.assignments.length} GPIO assignments.
+                {result.config.zoneCount} {result.config.zoneCount === 1 ? 'zone' : 'zones'} configured with {result.assignments.length} GPIO assignments.
               </p>
             </div>
             <div className="rounded-xl bg-surface-warning p-4 power-bar-amber">
@@ -238,7 +247,7 @@ export function Setup() {
             <button
               type="button"
               onClick={() => { window.location.href = '/'; }}
-              className="w-full rounded-xl bg-primary py-3 text-sm font-medium text-on-primary hover:shadow-glow transition-all"
+              className="btn-primary w-full py-3"
             >
               Open Dashboard
             </button>
@@ -278,12 +287,13 @@ function ToggleOption({
         <Icon name={icon} size={20} />
       </div>
       <div className="flex-1">
-        <span className="font-headline text-sm text-on-surface block">{label}</span>
-        <span className="text-xs text-on-surface-variant">{description}</span>
+        <span className="block text-sm font-medium text-on-surface">{label}</span>
+        <span className="mt-0.5 block text-xs text-on-surface-variant">{description}</span>
       </div>
-      <div className={`h-5 w-9 rounded-full transition-colors ${checked ? 'bg-primary' : 'bg-surface-bright'}`}>
-        <div className={`h-4 w-4 rounded-full bg-on-surface mt-0.5 transition-transform ${checked ? 'translate-x-4.5 ml-[18px]' : 'ml-0.5'}`} />
-      </div>
+      {/* Same look as Switch; the whole row is the control here. */}
+      <span className={`flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors ${checked ? 'bg-primary' : 'bg-surface-bright'}`}>
+        <span className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : ''}`} />
+      </span>
     </button>
   );
 }

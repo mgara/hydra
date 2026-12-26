@@ -158,7 +158,7 @@ function TimezoneCard() {
               type="button"
               onClick={() => save(DEVICE_TIMEZONE)}
               disabled={action.busy}
-              className="mt-2 min-h-11 rounded-lg bg-on-surface/10 px-3 text-sm font-medium text-on-surface hover:bg-on-surface/20 transition-colors disabled:opacity-60"
+              className="mt-2 min-h-11 rounded-lg bg-on-surface/10 px-3 text-sm font-medium text-on-surface hover:bg-on-surface/20 transition-colors disabled:opacity-50"
             >
               Use {timezoneLabel(DEVICE_TIMEZONE)}
             </button>
@@ -194,7 +194,7 @@ function ThemePickerCard() {
             type="button"
             aria-pressed={theme === t.id}
             onClick={() => setTheme(t.id)}
-            className={`flex flex-col items-center gap-2 rounded-xl p-2 transition-all ${
+            className={`flex flex-col items-center gap-2 rounded-xl p-2 transition-colors ${
               theme === t.id
                 ? 'ring-2 ring-primary bg-surface-container-high'
                 : 'hover:bg-surface-container-low'
@@ -297,7 +297,7 @@ function MatterCard({ matter }: { matter: api.MatterStatus }) {
   return (
     <Card className="p-4 sm:p-6" accent={matter.running ? 'cyan' : 'none'}>
       <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <MatterLogo className="w-5 h-5 text-primary" />
           <h2 className="font-headline text-headline-md text-on-surface">Matter Smart Home</h2>
         </div>
@@ -645,7 +645,7 @@ function UnitsCard({ settings, onUpdate }: { settings?: Record<string, string> |
               aria-pressed={tempUnit === 'F'}
               onClick={() => setTemp('F')}
               className={`tap px-4 py-1.5 text-sm font-medium transition-colors ${
-                tempUnit === 'F' ? 'bg-primary text-black' : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+                tempUnit === 'F' ? 'bg-primary text-on-primary' : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
               }`}
             >
               °F
@@ -655,7 +655,7 @@ function UnitsCard({ settings, onUpdate }: { settings?: Record<string, string> |
               aria-pressed={tempUnit === 'C'}
               onClick={() => setTemp('C')}
               className={`tap px-4 py-1.5 text-sm font-medium transition-colors ${
-                tempUnit === 'C' ? 'bg-primary text-black' : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+                tempUnit === 'C' ? 'bg-primary text-on-primary' : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
               }`}
             >
               °C
@@ -676,7 +676,7 @@ function UnitsCard({ settings, onUpdate }: { settings?: Record<string, string> |
               aria-pressed={lengthUnit === 'in'}
               onClick={() => setLength('in')}
               className={`tap px-4 py-1.5 text-sm font-medium transition-colors ${
-                lengthUnit === 'in' ? 'bg-primary text-black' : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+                lengthUnit === 'in' ? 'bg-primary text-on-primary' : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
               }`}
             >
               Inches
@@ -686,7 +686,7 @@ function UnitsCard({ settings, onUpdate }: { settings?: Record<string, string> |
               aria-pressed={lengthUnit === 'cm'}
               onClick={() => setLength('cm')}
               className={`tap px-4 py-1.5 text-sm font-medium transition-colors ${
-                lengthUnit === 'cm' ? 'bg-primary text-black' : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+                lengthUnit === 'cm' ? 'bg-primary text-on-primary' : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
               }`}
             >
               cm
@@ -836,7 +836,7 @@ function ZoneProfilesCard({ lengthUnit }: { lengthUnit: 'in' | 'cm' }) {
                             type="button"
                             aria-pressed={p.soilType === s.key}
                             onClick={() => handleUpdate(p.zone, 'soilType', p.soilType === s.key ? null : s.key)}
-                            className="flex flex-col items-center gap-1.5 rounded-lg p-2 transition-all hover:bg-surface-container"
+                            className="flex flex-col items-center gap-1.5 rounded-lg p-2 transition-colors hover:bg-surface-container"
                           >
                             <div className={`h-10 w-10 rounded-full ${s.color} ${
                               p.soilType === s.key ? 'ring-2 ring-primary ring-offset-2 ring-offset-surface-container-low' : ''
@@ -849,7 +849,7 @@ function ZoneProfilesCard({ lengthUnit }: { lengthUnit: 'in' | 'cm' }) {
                             type="button"
                             aria-label="Clear soil type"
                             onClick={() => handleUpdate(p.zone, 'soilType', null)}
-                            className="flex flex-col items-center gap-1.5 rounded-lg p-2 transition-all hover:bg-surface-container"
+                            className="flex flex-col items-center gap-1.5 rounded-lg p-2 transition-colors hover:bg-surface-container"
                           >
                             <div className="h-10 w-10 rounded-full bg-surface-container-high flex items-center justify-center border border-outline-variant/20">
                               <Icon name="close" size={16} className="text-on-surface-muted" />
@@ -882,7 +882,7 @@ function ZoneProfilesCard({ lengthUnit }: { lengthUnit: 'in' | 'cm' }) {
                                   type="button"
                                   aria-pressed={p.plantType === pl.key}
                                   onClick={() => handleUpdate(p.zone, 'plantType', p.plantType === pl.key ? null : pl.key)}
-                                  className="flex flex-col items-center gap-1.5 rounded-lg p-2 transition-all hover:bg-surface-container"
+                                  className="flex flex-col items-center gap-1.5 rounded-lg p-2 transition-colors hover:bg-surface-container"
                                 >
                                   <div className={`h-10 w-10 rounded-full flex items-center justify-center ${
                                     p.plantType === pl.key ? 'bg-primary/20' : 'bg-surface-container-high'
@@ -897,7 +897,7 @@ function ZoneProfilesCard({ lengthUnit }: { lengthUnit: 'in' | 'cm' }) {
                                   type="button"
                                   aria-label="Clear plant type"
                                   onClick={() => handleUpdate(p.zone, 'plantType', null)}
-                                  className="flex flex-col items-center gap-1.5 rounded-lg p-2 transition-all hover:bg-surface-container"
+                                  className="flex flex-col items-center gap-1.5 rounded-lg p-2 transition-colors hover:bg-surface-container"
                                 >
                                   <div className="h-10 w-10 rounded-full bg-surface-container-high flex items-center justify-center border border-outline-variant/20">
                                     <Icon name="close" size={16} className="text-on-surface-muted" />
@@ -918,7 +918,7 @@ function ZoneProfilesCard({ lengthUnit }: { lengthUnit: 'in' | 'cm' }) {
                                       type="button"
                                       aria-pressed={p.plantType === pl.key}
                                       onClick={() => handleUpdate(p.zone, 'plantType', p.plantType === pl.key ? null : pl.key)}
-                                      className="flex flex-col items-center gap-1.5 rounded-lg p-2 transition-all hover:bg-surface-container"
+                                      className="flex flex-col items-center gap-1.5 rounded-lg p-2 transition-colors hover:bg-surface-container"
                                     >
                                       <div className={`h-10 w-10 rounded-full flex items-center justify-center ${
                                         p.plantType === pl.key ? 'bg-primary/20' : 'bg-surface-container-high'
@@ -1636,7 +1636,7 @@ function CloudSyncCard({
               className={inputCls}
             />
             <button onClick={handleAuth} disabled={busy || !username || password.length < 8}
-              className="tap rounded-xl bg-primary px-6 py-2.5 text-sm font-medium text-on-primary transition-opacity disabled:opacity-40">
+              className="btn-primary tap px-6 py-2.5">
               {busy ? 'Please wait…' : tab === 'login' ? 'Sign In' : 'Create Account'}
             </button>
           </div>
@@ -1653,12 +1653,12 @@ function CloudSyncCard({
           )}
           <div className="flex flex-wrap items-center gap-3">
             <button onClick={handleBackup} disabled={busy}
-              className="tap flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-medium text-on-primary transition-opacity disabled:opacity-40">
+              className="btn-primary tap flex items-center gap-2 px-5 py-2.5">
               <Icon name="cloud_upload" size={16} />
               Backup All
             </button>
             <button type="button" onClick={prepareRestore} disabled={busy}
-              className="tap flex items-center gap-2 rounded-xl border border-primary/40 px-5 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-primary/10 disabled:opacity-40">
+              className="tap flex items-center gap-2 rounded-xl border border-primary/40 px-5 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-primary/10 disabled:opacity-50">
               <Icon name="cloud_download" size={16} />
               Restore Config
             </button>

@@ -18,7 +18,7 @@ export function TimezoneSelect({ id, value, onChange, disabled, describedBy }: T
       onChange={e => onChange(e.target.value)}
       disabled={disabled}
       aria-describedby={describedBy}
-      className="min-h-11 w-full rounded-xl border bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface disabled:opacity-60"
+      className="min-h-11 w-full rounded-xl border bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface disabled:opacity-50"
     >
       {zones.map(zone => <option key={zone} value={zone}>{timezoneLabel(zone)}</option>)}
     </select>

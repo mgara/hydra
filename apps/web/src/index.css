@@ -135,6 +135,17 @@
     -webkit-backdrop-filter: blur(20px);
   }
 
+  /* The one filled action style. Disabled goes neutral: faded cyan leaves its label unreadable. */
+  .btn-primary {
+    @apply rounded-lg bg-primary text-sm font-medium text-on-primary transition-[box-shadow,background-color,color];
+  }
+  .btn-primary:hover:not(:disabled) {
+    @apply shadow-glow;
+  }
+  .btn-primary:disabled {
+    @apply cursor-not-allowed bg-surface-bright text-on-surface-muted;
+  }
+
   /* Subtle etched border (never solid) */
   .border-etched {
     border: 1px solid rgba(60, 73, 78, 0.15);
@@ -164,6 +175,16 @@
 /* Field edges need 3:1 against the card; card edges stay a faint separator. */
 :is(input:not([type='range']), select) {
   border-color: theme('colors.outline.control');
+}
+
+/* Native selects inset their text and arrow differently per browser; match the text fields. */
+select {
+  appearance: none;
+  padding-right: 2.25rem !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23BBC9CF' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.625rem center;
+  background-size: 1rem;
 }
 
 /* ── Touch and small screens ─────────────────────────────── */

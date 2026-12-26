@@ -116,7 +116,7 @@ export function Logs() {
             type="button"
             onClick={() => exportCsv(data?.logs ?? [], zones)}
             disabled={!data?.logs.length}
-            className="min-h-11 disabled:opacity-40 flex items-center gap-2 px-4 py-2 bg-primary text-on-primary hover:shadow-glow transition-all text-sm font-medium rounded-xl"
+            className="btn-primary min-h-11 flex items-center gap-2 px-4 py-2"
           >
             <Icon name="download" size={16} />
             Export CSV
@@ -324,7 +324,7 @@ export function Logs() {
                 disabled={page <= 1}
                 onClick={() => setPage(page - 1)}
                 aria-label="Previous page"
-                className="flex h-11 w-11 items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors disabled:opacity-20"
+                className="flex h-11 w-11 items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors disabled:opacity-50"
               >
                 <Icon name="chevron_left" size={20} />
               </button>
@@ -336,7 +336,7 @@ export function Logs() {
                 disabled={page >= totalPages}
                 onClick={() => setPage(page + 1)}
                 aria-label="Next page"
-                className="flex h-11 w-11 items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors disabled:opacity-20"
+                className="flex h-11 w-11 items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors disabled:opacity-50"
               >
                 <Icon name="chevron_right" size={20} />
               </button>

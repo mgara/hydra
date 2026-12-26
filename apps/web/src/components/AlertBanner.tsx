@@ -49,7 +49,7 @@ export function AlertBanner({ alert, onDismiss, dismissing }: AlertBannerProps) 
           onClick={() => onDismiss(alert.id)}
           disabled={dismissing}
           aria-label={`Dismiss alert: ${alert.title}`}
-          className="-m-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors disabled:opacity-40"
+          className="-m-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors disabled:opacity-50"
         >
           <Icon name="close" size={18} />
         </button>}

@@ -22,10 +22,19 @@ export function Schedules() {
   const [editing, setEditing] = useState<api.Schedule | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
 
-  // Scroll to form when editing starts
+  // Keyboard users land back on the button that opened the form.
+  const openerRef = useRef<HTMLElement | null>(null);
+  const closeForm = () => {
+    setShowForm(false);
+    setEditing(null);
+    openerRef.current?.focus();
+  };
+
+  // Bring the form into view and start in its first field
   useEffect(() => {
     if ((showForm || editing) && formRef.current) {
       const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      formRef.current.querySelector('select')?.focus({ preventScroll: true });
       formRef.current.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
     }
   }, [showForm, editing]);
@@ -42,7 +51,8 @@ export function Schedules() {
           </p>
         </div>
         <button
-          onClick={() => { setEditing(null); setShowForm(!showForm); }}
+          aria-expanded={showForm}
+          onClick={(e) => { openerRef.current = e.currentTarget; setEditing(null); setShowForm(!showForm); }}
           className="tap flex shrink-0 items-center gap-2 rounded-xl bg-primary/10 px-4 py-2.5 text-sm text-primary hover:bg-primary/20 transition-colors"
         >
           <Icon name="add" size={18} />
@@ -61,11 +71,10 @@ export function Schedules() {
             } else {
               await api.createSchedule(input);
             }
-            setShowForm(false);
-            setEditing(null);
+            closeForm();
             refetch();
           }}
-          onCancel={() => { setShowForm(false); setEditing(null); }}
+          onCancel={closeForm}
         />
         </div>
       )}
@@ -84,7 +93,7 @@ export function Schedules() {
             schedule={s}
             profile={profiles?.find(p => p.zone === s.zone)}
             refetch={refetch}
-            onEdit={() => { setShowForm(false); setEditing(s); }}
+            onEdit={(opener) => { openerRef.current = opener; setShowForm(false); setEditing(s); }}
             sunrise={weather?.sunrise}
             sunset={weather?.sunset}
           />
@@ -100,7 +109,7 @@ export function Schedules() {
   );
 }
 
-function ScheduleRow({ schedule, profile, refetch, onEdit, sunrise, sunset }: { schedule: api.Schedule; profile?: api.ZoneProfile | null; refetch: () => void; onEdit: () => void; sunrise?: string | null; sunset?: string | null }) {
+function ScheduleRow({ schedule, profile, refetch, onEdit, sunrise, sunset }: { schedule: api.Schedule; profile?: api.ZoneProfile | null; refetch: () => void; onEdit: (opener: HTMLElement) => void; sunrise?: string | null; sunset?: string | null }) {
   const hasSmart = profile?.smartEnabled && !!profile.soilType && !!profile.plantType;
   const { data: smartData } = useApi(() => hasSmart ? api.getSmartDuration(schedule.zone) : Promise.resolve(null), [hasSmart, schedule.zone]);
   const activeDays = schedule.days.split(',');
@@ -157,7 +166,7 @@ function ScheduleRow({ schedule, profile, refetch, onEdit, sunrise, sunset }: { 
             )}
           </div>
           <h2 className={`break-words font-headline text-headline-sm ${schedule.enabled ? 'text-on-surface' : 'text-on-surface-muted'}`}>{schedule.name}</h2>
-          <div className="mt-2 flex items-center gap-4">
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
             <div className="flex items-center gap-1.5">
               <Icon name={schedule.startMode === 'fixed' ? 'schedule' : schedule.startMode === 'sunrise' ? 'wb_twilight' : 'nights_stay'} className="text-on-surface-variant" size={16} />
               <span className="text-sm text-primary-light">
@@ -177,7 +186,7 @@ function ScheduleRow({ schedule, profile, refetch, onEdit, sunrise, sunset }: { 
                     })()}
               </span>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center whitespace-nowrap gap-1.5">
               <Icon name="timer" className="text-on-surface-variant" size={16} />
               {hasSmart && smartData ? (
                 <span className="text-sm text-primary">{smartData.minutes} min <span className="text-xs text-on-surface-variant">(smart)</span></span>
@@ -213,26 +222,19 @@ function ScheduleRow({ schedule, profile, refetch, onEdit, sunrise, sunset }: { 
           </div>
         </div>
 
-        <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={schedule.enabled}
-            aria-label={`${schedule.name} enabled`}
-            disabled={action.isPending('toggle')}
-            onClick={handleToggle}
-            className={`flex h-11 w-11 disabled:opacity-50 items-center justify-center rounded-lg transition-colors ${
-              schedule.enabled
-                ? 'bg-primary/10 text-primary hover:bg-primary/20'
-                : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-bright'
-            }`}
-          >
-            <Icon name={schedule.enabled ? 'toggle_on' : 'toggle_off'} size={20} />
-          </button>
+        <div className="flex shrink-0 flex-col items-center gap-1 sm:flex-row sm:gap-2">
+          <span className="flex h-11 w-11 items-center justify-center">
+            <Switch
+              label={`${schedule.name} enabled`}
+              checked={schedule.enabled}
+              disabled={action.isPending('toggle')}
+              onChange={() => { void handleToggle(); }}
+            />
+          </span>
           <button
             type="button"
             aria-label={`Edit ${schedule.name}`}
-            onClick={onEdit}
+            onClick={(e) => onEdit(e.currentTarget)}
             className="flex h-11 w-11 items-center justify-center rounded-lg text-on-surface-variant hover:bg-primary/10 hover:text-primary transition-colors"
           >
             <Icon name="edit" size={18} />
@@ -283,7 +285,9 @@ function ScheduleForm({
   const [name, setName] = useState(initial?.name ?? '');
   const [startMode, setStartMode] = useState<api.StartMode>(initial?.startMode ?? 'fixed');
   const [startTime, setStartTime] = useState(initial?.startTime ?? '06:00');
-  const [startOffset, setStartOffset] = useState(initial?.startOffset ?? 0);
+  // Kept apart from the minutes: an offset of 0 has no sign to remember the choice.
+  const [offsetMinutes, setOffsetMinutes] = useState(Math.abs(initial?.startOffset ?? 0));
+  const [offsetAfter, setOffsetAfter] = useState((initial?.startOffset ?? 0) > 0);
   const [duration, setDuration] = useState(initial?.durationMinutes ?? 15);
   const [selectedDays, setSelectedDays] = useState<string[]>(
     initial?.days.split(',') ?? ['mon', 'wed', 'fri']
@@ -334,7 +338,7 @@ function ScheduleForm({
       name: name.trim() || `Zone ${zone} Schedule`,
       startTime: startMode === 'fixed' ? startTime : '00:00',
       startMode,
-      startOffset: startMode === 'fixed' ? 0 : startOffset,
+      startOffset: startMode === 'fixed' || offsetMinutes === 0 ? 0 : offsetAfter ? offsetMinutes : -offsetMinutes,
       durationMinutes: duration,
       days: selectedDays.join(','),
       enabled: initial?.enabled ?? true,
@@ -347,7 +351,8 @@ function ScheduleForm({
   };
 
   return (
-    <Card className="p-4 sm:p-6 space-y-4">
+    <Card className="p-4 sm:p-6">
+      <form noValidate className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!saving) handleSubmit(); }}>
       <h2 className="font-headline text-headline-md text-on-surface">
         {isEdit ? 'Edit Schedule' : 'New Schedule'}
       </h2>
@@ -416,22 +421,16 @@ function ScheduleForm({
               type="number"
               min={0}
               max={120}
-              value={Math.abs(startOffset)}
+              value={offsetMinutes}
               aria-label={`Minutes from ${startMode}`}
-              onChange={(e) => {
-                const val = Math.min(120, Math.max(0, Number(e.target.value)));
-                setStartOffset(startOffset <= 0 ? -val : val);
-              }}
+              onChange={(e) => setOffsetMinutes(Math.min(120, Math.max(0, Number(e.target.value))))}
               className="w-20 rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary"
             />
             <span className="text-sm text-on-surface-variant">minutes</span>
             <select
-              value={startOffset <= 0 ? 'before' : 'after'}
+              value={offsetAfter ? 'after' : 'before'}
               aria-label={`Before or after ${startMode}`}
-              onChange={(e) => {
-                const abs = Math.abs(startOffset);
-                setStartOffset(e.target.value === 'before' ? -abs : abs);
-              }}
+              onChange={(e) => setOffsetAfter(e.target.value === 'after')}
               className="rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm text-on-surface border-etched focus:outline-none focus:ring-1 focus:ring-primary"
             >
               <option value="before">before</option>
@@ -453,7 +452,7 @@ function ScheduleForm({
           {isSmart ? (
             <div className="w-full rounded-lg bg-surface-container-lowest px-3 py-2.5 text-sm border-etched flex items-center gap-2">
               <Icon name="auto_awesome" size={16} className="text-primary" />
-              <span className="text-primary font-medium">{smartData?.minutes ?? '...'} min</span>
+              <span className="text-primary font-medium">{smartData?.minutes ?? '…'} min</span>
               <span className="text-xs text-on-surface-variant">(auto-calculated daily from ET<sub>0</sub>)</span>
             </div>
           ) : (
@@ -481,7 +480,7 @@ function ScheduleForm({
           role="group"
           aria-labelledby={`${id}-days-label`}
           aria-describedby={errors.days ? `${id}-days-error` : undefined}
-          className="grid max-w-[22rem] grid-cols-7 rounded-lg"
+          className="grid max-w-[22rem] grid-cols-7 rounded-lg sm:-ml-1.5"
         >
           {DAYS.map((day, i) => (
             <button
@@ -509,21 +508,21 @@ function ScheduleForm({
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-sm text-on-surface">Skip when rain is forecasted</p>
+            <p className="text-sm font-medium text-on-surface">Skip when rain is forecasted</p>
             <p className="text-xs text-on-surface-variant">Automatically skip this schedule if rain is expected</p>
           </div>
           <Switch label="Skip when rain is forecasted" checked={rainSkip} onChange={setRainSkip} />
         </div>
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-sm text-on-surface">Priority</p>
+            <p className="text-sm font-medium text-on-surface">Priority</p>
             <p className="text-xs text-on-surface-variant">Run even when rain skip or moisture delay is active</p>
           </div>
           <Switch label="Priority" checked={priority} onChange={setPriority} />
         </div>
         {/* Expiry */}
         <div>
-          <p id={`${id}-expires`} className="text-sm text-on-surface mb-1">Schedule expires</p>
+          <p id={`${id}-expires`} className="text-sm font-medium text-on-surface mb-2">Schedule expires</p>
           <div role="group" aria-labelledby={`${id}-expires`} className="flex items-center gap-2 flex-wrap">
             {(['never', 'weeks', 'date'] as const).map((mode) => (
               <button
@@ -531,9 +530,9 @@ function ScheduleForm({
                 type="button"
                 aria-pressed={expiryMode === mode}
                 onClick={() => setExpiryMode(mode)}
-                className={`tap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`tap rounded-lg px-3 py-2 text-sm transition-colors ${
                   expiryMode === mode
-                    ? 'bg-primary text-on-primary'
+                    ? 'bg-primary/20 text-primary'
                     : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-bright'
                 }`}
               >
@@ -581,11 +580,11 @@ function ScheduleForm({
           const p = profiles?.find(pr => pr.zone === zone);
           const hasSmart = p?.smartEnabled && p.soilType && p.plantType;
           return (
-            <div className="flex items-center justify-between rounded-lg bg-surface-container-low border border-outline-variant/10 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-container-low border border-outline-variant/10 px-3 py-2.5">
               <div className="flex items-center gap-2">
                 <Icon name="auto_awesome" size={16} className={hasSmart ? 'text-primary' : 'text-on-surface-muted'} />
                 <div>
-                  <p className="text-sm text-on-surface">Smart Duration</p>
+                  <p className="text-sm font-medium text-on-surface">Smart Duration</p>
                   <p className="text-xs text-on-surface-variant">
                     {hasSmart
                       ? 'Runtime auto-calculated from soil + plant profile'
@@ -615,14 +614,14 @@ function ScheduleForm({
           Cancel
         </button>
         <button
-          type="button"
-          onClick={handleSubmit}
+          type="submit"
           disabled={saving}
-          className="min-h-11 disabled:opacity-50 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:shadow-glow transition-all"
+          className="btn-primary min-h-11 px-4 py-2.5"
         >
           {saving ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Schedule'}
         </button>
       </div>
+      </form>
     </Card>
   );
 }

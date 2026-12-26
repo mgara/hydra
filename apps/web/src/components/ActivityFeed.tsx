@@ -40,7 +40,7 @@ export function ActivityFeed({ logs }: ActivityFeedProps) {
           return (
             <div
               key={i}
-              className={`flex-1 rounded-t-sm transition-all ${
+              className={`flex-1 rounded-t-sm transition-colors ${
                 active ? 'bg-primary/60' : 'bg-surface-container-highest'
               }`}
               style={{ height: `${pct}%` }}
