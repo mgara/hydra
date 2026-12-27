@@ -308,7 +308,7 @@ export function Dashboard() {
             {zones && !schedules && schedulesError && (
               <p className="mb-3 text-sm text-secondary">Schedules couldn’t be loaded, so next runs aren’t shown.</p>
             )}
-            <div className="zone-matrix grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy={!zones && !zonesError}>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy={!zones && !zonesError}>
               {!zones && !zonesError && Array.from({ length: 6 }, (_, i) => (
                 <div key={i} aria-hidden="true" className="h-32 rounded-xl border-etched bg-surface-container-low animate-pulse" />
               ))}
